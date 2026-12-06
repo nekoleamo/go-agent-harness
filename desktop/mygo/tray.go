@@ -92,11 +92,12 @@ func (s *shell) buildTray() {
 		}},
 	})
 
+	// 菜单**不**经 TrayOptions.Menu 挂上去:挂上以后 macOS 把点击全交给菜单,OnClick
+	// 不再触发,双击就无从识别。改成点击一律回到 Go 侧、单击时自己弹(见 trayclick.go)。
 	tray, err := mygo.NewTray(mygo.TrayOptions{
 		Icon:           trayIcon(),
 		IconIsTemplate: isTemplateIcon(),
 		ToolTip:        trayTooltipName,
-		Menu:           menu,
 	})
 	if err != nil {
 		// 托盘起不来不该让整个壳失去救生口:窗口与控制面仍在,「退出」只能靠 Cmd+Q。
@@ -104,10 +105,20 @@ func (s *shell) buildTray() {
 		return
 	}
 	s.tray = tray
+	s.trayMenu = menu
 	s.trayCheckItem = menu.ItemByID(checkIdleID())
-	// 托盘左键开「概览」浮层(2026-11-20 用户拍板):托盘常驻应用的直觉是点图标看状态,
-	// 打开主窗口走菜单「打开 gah」。托盘没起来时 focus() 仍是兜底(菜单项也还在)。
-	tray.OnClick(func() { s.focusOverview() })
+	s.click = &trayClickTracker{window: trayDoubleTapWindow, onSingle: func() {
+		shellLogf("托盘: 左键单击 → 弹菜单")
+		s.popTrayMenu()
+	}}
+	// 左键双击 = 显示/隐藏主窗口,单击 = 弹菜单(延迟一个双击窗口);右键/Control-点
+	// 直接弹菜单。托盘没起来时 focus() 仍是兜底(菜单项都在)。这两行日志是真机排查
+	// 「点击到没到 Go 侧」的唯一凭据(挂着原生菜单时它们永远不会出现)。
+	tray.OnClick(s.onTrayLeftClick)
+	tray.OnRightClick(func() {
+		shellLogf("托盘: 右键 → 弹菜单")
+		s.popTrayMenu()
+	})
 }
 
 // checkIdleID 「检查更新」菜单项的 ID(便于 ItemByID 取句柄)。
@@ -127,11 +138,6 @@ func (s *shell) quit() {
 	}
 	s.stopSidecar(true)
 	mygo.App.Quit()
-}
-
-// focusOverview 托盘左键:开概览浮层(它自己处理「托盘不可用」的降级)。
-func (s *shell) focusOverview() {
-	s.openMiniWindow()
 }
 
 // setTrayStarting 启动期的菜单栏提示(在显示窗口时撒掉)。

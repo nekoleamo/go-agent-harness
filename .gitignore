@@ -79,3 +79,16 @@ mobile/android/app/src/main/assets/*.wasm
 
 # Go+Wails 桌面壳发行产物(scripts/publish-desktop-wails.sh)
 /dist-desktop-wails/
+
+# wf 工作流产物（报告不进库）
+.pi/wf/out/
+
+# wf 工作流产物（本机状态/报告/告警，不进库）
+.pi/wf/state.json
+.pi/wf/ALERT.md
+.pi/wf/TODO.md
+.pi/wf.json.bak-*
+.pi/wf/LATEST.md
+.pi/wf/tasks/
+.pi/wf/reviewed.jsonl
+.pi/wf/gate-cache.json

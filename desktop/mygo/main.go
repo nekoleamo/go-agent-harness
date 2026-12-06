@@ -66,9 +66,11 @@ type shell struct {
 	portable bool
 	updater  *updater
 
-	trayCheckItem *mygo.MenuItem // 托盘「检查更新…」
-	panel         *updatePanel   // 原生更新面板(懒建;托盘不可用时为 nil)
-	mini          *miniPanel     // 概览浮层(懒建;同理)
+	trayMenu      *mygo.Menu        // 托盘菜单(不挂原生,单击时自己弹,见 trayclick.go)
+	click         *trayClickTracker // 托盘左键单/双击判定
+	trayCheckItem *mygo.MenuItem    // 托盘「检查更新…」
+	panel         *updatePanel      // 原生更新面板(懒建;托盘不可用时为 nil)
+	mini          *miniPanel        // 概览浮层(懒建;同理)
 
 	updateSeenMu sync.Mutex
 	updateSeen   string
