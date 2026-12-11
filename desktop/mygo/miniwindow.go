@@ -312,6 +312,10 @@ func (p *miniPanel) view(c *ui.Context) {
 			if s.others > 0 {
 				ui.Text(c, fmt.Sprintf("另有 %d 个会话在跑", s.others)).TextColor(t.TextMuted)
 			}
+		} else if s.restarting {
+			// 重启中:reachable 必然为 false,但这不是"失联" —— 正文与状态行必须同口径,
+			// 否则同一屏写着"正在重启服务…"却又建议点一个此刻被守卫挡住、点了没反应的按钮。
+			ui.Text(c, "正在重启服务,稍候…(完成后这里会自动刷新)").Wrap().TextColor(t.TextMuted)
 		} else {
 			ui.Text(c, "拿不到服务状态。可试「重启服务」,或打开 gah 看诊断页。").Wrap().TextColor(t.TextMuted)
 		}

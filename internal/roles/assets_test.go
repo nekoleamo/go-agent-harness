@@ -103,12 +103,22 @@ func TestAssetsCaps(t *testing.T) {
 		!strings.Contains(err.Error(), "超上限") {
 		t.Fatalf("配方超限应被拒: %v", err)
 	}
-	// 名字非法时连盘都不碰(不留半个文件)
+	// 名字非法时连盘都不碰(不留半个文件)。
+	// 断言必须按**真实落点**写:filepath.Join(Dir(id),"templates","../evil") 会归一成
+	// Dir(id)/evil(不是 Path()/evil = Dir(id) 的上一级),以前断言的是错的落点,
+	// 于是"删掉名字校验"这条也恒真。
 	if err := SaveTemplate(id, "../evil", []byte("x")); err == nil {
 		t.Fatal("非法模板名应被拒")
 	}
-	if _, err := os.Stat(filepath.Join(Path(), "evil")); !os.IsNotExist(err) {
-		t.Fatalf("非法名字不该落盘: %v", err)
+	if _, err := os.Stat(filepath.Join(Dir(id), "evil")); !os.IsNotExist(err) {
+		t.Fatalf("非法名字不该落到角色目录: %v", err)
+	}
+	// 顺带钉住"真的会写"这一侧:合法名要落盘,否则上面的"没落盘"可能只是因为整个函数没跑
+	if err := SaveTemplate(id, "ok.txt", []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(TemplatesPath(id), "ok.txt")); err != nil {
+		t.Fatalf("合法模板应落盘: %v", err)
 	}
 }
 

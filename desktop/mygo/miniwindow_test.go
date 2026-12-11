@@ -44,9 +44,11 @@ func TestMiniRestartingStatusWins(t *testing.T) {
 		t.Fatalf("line = %q", got)
 	}
 	// 状态点得跟着文字走:重启中可达性必然 false,别再落进「服务失联」的红点。
+	// 断言要**确切等于** TextMuted(不是"不等于 Danger"):后者只要换个别的颜色就通,
+	// 把重启中显示成"回合进行中"的绿也不算失败。
 	theme := *ui.LightTheme()
-	if got := miniStatusColor(theme, miniSnap{restarting: true}); got == theme.Danger {
-		t.Fatal("重启中状态点还是危险色,与「正在重启服务…」矛盾")
+	if got := miniStatusColor(theme, miniSnap{restarting: true}); got != theme.TextMuted {
+		t.Fatalf("重启中的状态点应为中性色(TextMuted),得到 %v", got)
 	}
 }
 
@@ -121,6 +123,8 @@ func TestMiniStatus(t *testing.T) {
 		{miniSnap{}, "服务失联", func(t ui.Theme) ui.Color { return t.Danger }},
 		{miniSnap{reachable: true}, "空闲", func(t ui.Theme) ui.Color { return t.TextMuted }},
 		{miniSnap{reachable: true, running: true}, "回合进行中", func(t ui.Theme) ui.Color { return t.Success }},
+		// 重启中:可达性必然 false,但既不是"失联"(Danger)也不是"空闲" —— 中性色
+		{miniSnap{restarting: true}, "正在重启服务…", func(t ui.Theme) ui.Color { return t.TextMuted }},
 	}
 	theme := *ui.LightTheme()
 	for _, c := range cases {

@@ -34,7 +34,9 @@ var domainWords = []string{
 }
 
 // scanRoots 参与扫描的 L2 根目录。
-var scanRoots = []string{"core", "sdk", "plugins", "internal", "web"}
+// tui 与 web 同属 L2(见 docs/PLUGIN_DEV.md §1),两者都真有源码,所以都扫 ——
+// 文档声称"硬判据兜着"的目录必须被真的扫到,否则那条承诺只是文字。
+var scanRoots = []string{"core", "sdk", "plugins", "internal", "web", "tui"}
 
 // scanExcludedDir 生成物与 L3 数据包：前者是产物，后者本来就该谈业务。
 func scanExcludedDir(rel string) bool {

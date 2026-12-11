@@ -651,8 +651,11 @@ func TestWriteSeedAtomicMissingDir(t *testing.T) {
 }
 
 // TestSeedBaseDisablesSchedule 定时计划默认停用(2026-12-11):两份 bundle-base 样板(embed seed 与
-// 仓库 config/)都必须把 host-schedule 关掉。只改一份 ⇒ 「新装用户没有/老用户升级后还有」的口径分裂,
-// 而这种分裂在任何界面上都看不见(老用户的落盘样板不会被覆盖),所以由测试钉住。
+// 仓库 config/)都必须把 host-schedule 关掉。
+//
+// 为什么两份都要改:EnsureSeed 对新装用户直接释放样板;对老用户,样板 seed-version 更高时是
+// **备份后覆盖**(不是"不覆盖") —— 两份若不同步,新装用户拿到停用版、升级用户拿到启用版,
+// 口径就分裂了,而这种分裂在当前界面上看不出来。
 func TestSeedBaseDisablesSchedule(t *testing.T) {
 	for _, path := range []string{"seed/bundle-base.yaml", "../../config/bundle-base.yaml"} {
 		raw, err := os.ReadFile(path)

@@ -299,9 +299,14 @@ func TestNoticesEndpointUnavailableWithoutPlugin(t *testing.T) {
 func TestNoticeScheduleDisabledOnStartup(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("GAH_HOME", home)
-	dir := filepath.Join(home, "schedules")
+	// 目录必须经 sdk.ScheduleDir() 取:布局知识只有一处;自己拼 home/schedules,
+	// 将来布局改了这里只会报"得 0 条提示",把人指向提示逻辑而不是目录。
+	dir := sdk.ScheduleDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
+	}
+	if dir != filepath.Join(home, "schedules") {
+		t.Fatalf("sdk.ScheduleDir() 与预期布局不符: %s", dir)
 	}
 	for _, id := range []string{"sched-aaa", "sched-bbb"} {
 		if err := os.WriteFile(filepath.Join(dir, id+".yaml"), []byte("id: "+id+"\n"), 0o644); err != nil {

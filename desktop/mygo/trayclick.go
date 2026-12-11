@@ -6,6 +6,12 @@
 // 不挂原生菜单,点击一律回到 OnClick:
 //   - 双击(窗口内两次点击)→ 显示/隐藏主窗口;
 //   - 单击 → 等双击窗口过去再自己弹菜单(代价:弹菜单慢一个窗口,约 260ms)。
+//
+// **适用范围(2026-12-11 核实)**:这套分流只对 macOS / Windows 成立。Linux 的 mygo
+// (0.10.0)把 PopUpMenu 实现成空壳(internal/linux/menu.go),右键没有回调、单击靠
+// AppIndicator 自己弹菜单 —— 前提是原生菜单常挂。Linux 自 2026-11-20 起已退出发行矩阵
+// (README:12),这里**不为它分叉**;将来若恢复 Linux 支持,先按 runtime.GOOS 在
+// popTrayMenuOn 里分叉(不 defer SetMenu(nil),让 AppIndicator 单击自弹),别再踩一轮。
 package main
 
 import (

@@ -119,3 +119,25 @@ func TestNoAlarmWithoutFiles(t *testing.T) {
 		t.Fatalf("没有存量计划时不该提示: %+v", items)
 	}
 }
+
+// TestCountScheduleMatchesLoader 计数判据必须与 host-schedule 的 loadPlans 一致:
+// 点开头的 .yaml 不算(loadPlans 也跳过),否则提示里的"存量 N 条"与实际生效数不符。
+func TestCountScheduleMatchesLoader(t *testing.T) {
+	t.Setenv("GAH_HOME", t.TempDir())
+	dir := sdk.ScheduleDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"a.yaml", ".hidden.yaml", "b.json"} {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte("id: x\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := countScheduleFiles(dir); got != 1 {
+		t.Fatalf("只该数 a.yaml(点开头的与 .json 都不算),得到 %d", got)
+	}
+	// 目录不存在 = 0(不是错误)
+	if got := countScheduleFiles(filepath.Join(dir, "不存在")); got != 0 {
+		t.Fatalf("没有目录应为 0: %d", got)
+	}
+}

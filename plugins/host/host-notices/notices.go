@@ -283,17 +283,36 @@ func scheduledByRegistry(c sdk.Ctx) bool {
 }
 
 func countScheduleFiles(dir string) int {
+	n, err := countScheduleFilesE(dir)
+	if err != nil {
+		// 读不出来 ≠ 没有:权限/EIO 时这条自检**必须留痕**(它存在的理由就是把
+		// "计划还在、但没人再跑"这种不可见状态说出来)。不在这里发提示是因为
+		// 计数函数的调用点只该决定"发不发",诊断信息走日志。
+		slog.Warn("host-notices: 读计划目录失败,停用自检可能漏报", "dir", dir, "err", err)
+	}
+	return n
+}
+
+// countScheduleFilesE 与 host-schedule 的 loadPlans **同一判据**:
+// 非目录、.yaml 结尾、不以点开头 —— 两处口径不一致时,提示里的"N 条"会与恢复后
+// 实际生效的条数对不上(用户手放的 .x.yaml 这类条目)。
+func countScheduleFilesE(dir string) (int, error) {
 	ents, err := os.ReadDir(dir)
 	if err != nil {
-		return 0
+		if os.IsNotExist(err) {
+			return 0, nil // 没有目录 = 没有计划,不是错误
+		}
+		return 0, err
 	}
 	n := 0
 	for _, e := range ents {
-		if !e.IsDir() && strings.HasSuffix(e.Name(), ".yaml") {
-			n++
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".yaml") || strings.HasPrefix(name, ".") {
+			continue
 		}
+		n++
 	}
-	return n
+	return n, nil
 }
 
 // NotifyAgentError 回合出错 → 提示(错误发生时人常常已经离开去干别的了;
