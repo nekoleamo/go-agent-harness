@@ -84,9 +84,11 @@ mobile/android/app/src/main/assets/*.wasm
 .pi/wf/out/
 
 # wf 工作流产物（本机状态/报告/告警，不进库）
+# 例外：.pi/wf.json 是项目级配置（gate / roles 覆盖），照常进库，别加进来。
 .pi/wf/state.json
 .pi/wf/ALERT.md
 .pi/wf/TODO.md
+.pi/wf/TODO.json
 .pi/wf.json.bak-*
 .pi/wf/LATEST.md
 .pi/wf/tasks/

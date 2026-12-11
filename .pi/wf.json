@@ -1,0 +1,11 @@
+{
+  "_说明": "项目级覆盖（wf-sync 只补缺键，已有值以你为准）。roles.<键>.model 会覆盖全局模型；gate 是 argv 数组。",
+  "gate": [
+    "bash",
+    "-lc",
+    "git add -A && bash scripts/gate.sh && go test ./... -race"
+  ],
+  "allowRemote": true,
+  "flags": [],
+  "roles": {}
+}

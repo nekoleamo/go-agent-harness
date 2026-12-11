@@ -75,6 +75,10 @@ type trayMenuHost interface {
 // 两步都不能省:mygo 的 Tray.PopUpMenu 只认「挂上去的那份菜单」(它读内部字段),
 // 而挂着的菜单会让下一次点击被 macOS 吃掉、双击再次失灵 —— 所以 defer 摘掉是这条
 // 交互成立的前提,不是收尾细节。菜单跟踪是同步的,返回时用户已经选完了。
+//
+// 仅对 macOS / Windows 成立:Linux 的 AppIndicator 上 PopUpMenu 是空实现,
+// 单击靠「常挂菜单」由系统自己弹 —— 「弹完即摘」在那里等于永远弹不出来。
+// Linux 自 2026-11-20 起已退出发行矩阵;将来恢复支持需按 GOOS 分叉。
 func popTrayMenuOn(host trayMenuHost, menu *mygo.Menu) {
 	if host == nil || menu == nil {
 		return

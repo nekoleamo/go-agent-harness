@@ -414,6 +414,9 @@ func miniStatusLine(s miniSnap) string {
 
 func miniStatusColor(t ui.Theme, s miniSnap) ui.Color {
 	switch {
+	case s.restarting:
+		// 与 miniStatusLine 的 restarting 分支对齐:重启中不是故障,别亮红灯。
+		return t.TextMuted
 	case !s.reachable:
 		return t.Danger
 	case s.running:

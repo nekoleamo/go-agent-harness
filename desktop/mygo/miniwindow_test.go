@@ -43,6 +43,11 @@ func TestMiniRestartingStatusWins(t *testing.T) {
 	if got := miniStatusLine(miniSnap{restarting: true}); got != "正在重启服务…" {
 		t.Fatalf("line = %q", got)
 	}
+	// 状态点得跟着文字走:重启中可达性必然 false,别再落进「服务失联」的红点。
+	theme := *ui.LightTheme()
+	if got := miniStatusColor(theme, miniSnap{restarting: true}); got == theme.Danger {
+		t.Fatal("重启中状态点还是危险色,与「正在重启服务…」矛盾")
+	}
 }
 
 // 解析:会话名/角色/版本/「另有几个在跑」都要各归各位。
