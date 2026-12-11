@@ -95,10 +95,16 @@ func waitUnlocked(t *testing.T, path string) {
 	}
 }
 
+// toolNames 当前可见工具名。**排除 host-tools 自带的分档工具**(tool_discover/tool_activate,
+// P1-1e 起恒常驻):本文件关心的是"外部插件加载了哪些工具",把它们算进来只会让每条断言
+// 都要为宿主的内置实现加一个无关的偏移。
 func toolNames(tools sdk.ToolRegistry) []string {
 	defs := tools.List()
 	out := make([]string, 0, len(defs))
 	for _, d := range defs {
+		if d.Name == "tool_discover" || d.Name == "tool_activate" {
+			continue
+		}
 		out = append(out, d.Name)
 	}
 	return out

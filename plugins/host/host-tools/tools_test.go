@@ -3,7 +3,9 @@ package hosttools
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 
@@ -38,9 +40,11 @@ func TestRegisterListDispose(t *testing.T) {
 	if err := c.Inject("ctx.tools", &tools); err != nil {
 		t.Fatal(err)
 	}
+	// host-tools 自身注册两个分档工具(tool_discover/tool_activate):基线 = 内置 2 个
+	base := len(tools.List())
 	d := tools.Register(&fixedTool{id: "v1"})
-	if n := len(tools.List()); n != 1 {
-		t.Fatalf("注册后应有 1 个工具,got %d", n)
+	if n := len(tools.List()); n != base+1 {
+		t.Fatalf("注册后应多 1 个工具,got %d(基线 %d)", n, base)
 	}
 	if _, ok := tools.Get("same"); !ok {
 		t.Fatal("工具应可取回")
@@ -108,10 +112,11 @@ func TestDuplicateNameIgnored(t *testing.T) {
 	if err := c.Inject("ctx.tools", &tools); err != nil {
 		t.Fatal(err)
 	}
+	base := len(tools.List())
 	tools.Register(&fixedTool{id: "v1"})
 	tools.Register(&fixedTool{id: "v2"}) // 被忽略
-	if n := len(tools.List()); n != 1 {
-		t.Fatalf("同名工具应只保留首个,got %d", n)
+	if n := len(tools.List()); n != base+1 {
+		t.Fatalf("同名工具应只保留首个,got %d(基线 %d)", n, base)
 	}
 	res, err := tools.Execute(context.Background(), "same", "{}")
 	if err != nil || res.Error != "" {
@@ -177,17 +182,28 @@ func TestToolCatalogueFilter(t *testing.T) {
 		t.Fatal("host-tools 应实现 sdk.ToolCatalogue")
 	}
 
-	// 未装 filter:全量可见,ListAll 同
-	if len(reg.List()) != 2 || len(tc.ListAll()) != 2 {
-		t.Fatalf("未过滤应为 2 个,got List=%d ListAll=%d", len(reg.List()), len(tc.ListAll()))
+	// 未装 filter:全量可见,ListAll 同(基线含内置的 tool_discover/tool_activate)
+	base := len(reg.List())
+	if base != len(tc.ListAll()) || base < 2 {
+		t.Fatalf("未过滤时 List 应与 ListAll 同长且至少含内置分档工具,got List=%d ListAll=%d", base, len(tc.ListAll()))
 	}
 
 	disp := tc.SetFilter(func(d sdk.ToolDefinition) bool { return d.Name != "shell" })
-	if got := reg.List(); len(got) != 1 || got[0].Name != "file_read" {
-		t.Fatalf("过滤后 List = %+v,期望只剩 file_read", got)
+	// 过滤只作用于被过滤者:内置分档工具仍应在(它们不在排除清单里)
+	got := reg.List()
+	if len(got) != base-1 {
+		t.Fatalf("过滤后应少 1 个(shell),got %d 个(基线 %d):%+v", len(got), base, got)
 	}
-	if n := len(tc.ListAll()); n != 2 {
-		t.Fatalf("ListAll 不该被过滤,got %d", n)
+	for _, d := range got {
+		if d.Name == "shell" {
+			t.Fatalf("shell 应被过滤掉:%+v", got)
+		}
+	}
+	if !slices.ContainsFunc(got, func(d sdk.ToolDefinition) bool { return d.Name == "file_read" }) {
+		t.Fatalf("file_read 应仍在:%+v", got)
+	}
+	if n := len(tc.ListAll()); n != base {
+		t.Fatalf("ListAll 不该被过滤,got %d(基线 %d)", n, base)
 	}
 	// Get 是裁决面/自查面:**刻意不应用 filter**(policy-guard 要拿真实目标定义做路径裁决)
 	if _, ok := reg.Get("shell"); !ok {
@@ -210,8 +226,8 @@ func TestToolCatalogueFilter(t *testing.T) {
 	}
 
 	disp()
-	if n := len(reg.List()); n != 2 {
-		t.Fatalf("撤销 filter 后应恢复全量,got %d", n)
+	if n := len(reg.List()); n != base {
+		t.Fatalf("撤销 filter 后应恢复全量,got %d(基线 %d)", n, base)
 	}
 	disp() // 幂等:重复撤销不炸
 	if res, _ := reg.Execute(context.Background(), "shell", "{}"); res.Error != "" {
@@ -224,12 +240,12 @@ func TestToolCatalogueFilter(t *testing.T) {
 		t.Fatal("拒绝所有工具的 filter 应让 List 为空")
 	}
 	tc.SetFilter(nil)
-	if len(reg.List()) != 2 {
-		t.Fatal("SetFilter(nil) 应恢复全量")
+	if n := len(reg.List()); n != base {
+		t.Fatalf("SetFilter(nil) 应恢复全量,got %d(基线 %d)", n, base)
 	}
 	d2() // 后装的已被 nil 覆盖:旧 disposer 不该把 nil 抹成"某一个 filter"
-	if len(reg.List()) != 2 {
-		t.Fatal("已被覆盖的旧 disposer 不得改变现状")
+	if n := len(reg.List()); n != base {
+		t.Fatalf("已被覆盖的旧 disposer 不得改变现状,got %d(基线 %d)", n, base)
 	}
 }
 
@@ -269,5 +285,131 @@ func TestExcludedToolSkipsPreExecute(t *testing.T) {
 	}
 	if seen != 1 {
 		t.Fatalf("可见工具应进裁决一次,got %d", seen)
+	}
+}
+
+// —— 工具分档(P1-1e) ——
+
+// namedTierTool 带分档的自述工具。
+type namedTierTool struct {
+	name string
+	tier sdk.ToolTier
+}
+
+func (n *namedTierTool) Definition() sdk.ToolDefinition {
+	return sdk.ToolDefinition{Name: n.name, Description: n.name + " 的说明", InputSchema: map[string]any{"type": "object"}, Tier: n.tier}
+}
+func (n *namedTierTool) Execute(context.Context, string) (any, error) {
+	return map[string]any{"ok": true}, nil
+}
+
+// TestTierDeferredAndActivate 分档语义:deferred 不进 List、进 Deferred;激活后进 List;
+// 装配层覆盖(catalogue/bundle)先声明后注册与先注册后声明都要落对。
+func TestTierDeferredAndActivate(t *testing.T) {
+	c := newCtx(t)
+	if _, err := (&Plugin{}).Start(c, &sdk.Manifest{Data: map[string]any{
+		"deferred_tools": []any{"late"},   // 先声明,后注册
+		"core_tools":     []any{"forced"}, // 强制 core(覆盖自述)
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	var tools sdk.ToolRegistry
+	if err := c.Inject("ctx.tools", &tools); err != nil {
+		t.Fatal(err)
+	}
+	tc, ok := tools.(sdk.ToolTierController)
+	if !ok {
+		t.Fatal("host-tools 应实现 sdk.ToolTierController")
+	}
+	tools.Register(&namedTierTool{name: "late", tier: sdk.TierCore})       // 被装配层改成 deferred
+	tools.Register(&namedTierTool{name: "self", tier: sdk.TierDeferred})   // 自述 deferred
+	tools.Register(&namedTierTool{name: "forced", tier: sdk.TierDeferred}) // 被装配层拉回 core
+	tc.SetDeferred([]string{"self"})                                       // 先注册,后声明
+
+	if got := toolNames(tools.List()); slices.Contains(got, "late") || slices.Contains(got, "self") {
+		t.Fatalf("deferred 工具不该进 List:%v", got)
+	}
+	if !slices.Contains(toolNames(tools.List()), "forced") {
+		t.Fatalf("data.core_tools 应把它拉回 core:%v", toolNames(tools.List()))
+	}
+	defs := tc.Deferred()
+	if len(defs) != 2 || !hasName(defs, "late") || !hasName(defs, "self") {
+		t.Fatalf("Deferred 应含 late/self:%v", defs)
+	}
+	// 一行摘要:名字 + 截断的一句话(提示清单就靠它)
+	if s := defs[0].Summary(); !strings.Contains(s, "的说明") {
+		t.Fatalf("摘要应带一句话:%q", s)
+	}
+	if err := tc.Activate("self"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(toolNames(tools.List()), "self") {
+		t.Fatal("激活后应进 List")
+	}
+	if len(tc.Deferred()) != 1 || !hasName(tc.Deferred(), "late") {
+		t.Fatalf("激活后 Deferred 应只剩 late:%v", tc.Deferred())
+	}
+	// 错误路径:未知工具 / 本来常驻
+	if err := tc.Activate("nope"); err == nil || !strings.Contains(err.Error(), "不存在") {
+		t.Fatalf("未知工具应显式报错:%v", err)
+	}
+	if err := tc.Activate("forced"); err == nil || !strings.Contains(err.Error(), "常驻") {
+		t.Fatalf("常驻工具不该能「激活」:%v", err)
+	}
+}
+
+func toolNames(defs []sdk.ToolDefinition) []string {
+	out := make([]string, 0, len(defs))
+	for _, d := range defs {
+		out = append(out, d.Name)
+	}
+	return out
+}
+
+func hasName(defs []sdk.ToolDefinition, name string) bool {
+	for _, d := range defs {
+		if d.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// TestDiscoverActivateTools tool_discover / tool_activate 两个工具本身必须常驻(否则模型
+// 连"怎么打开工具"都看不到),且回执可操作。
+func TestDiscoverActivateTools(t *testing.T) {
+	c := newCtx(t)
+	if _, err := (&Plugin{}).Start(c, &sdk.Manifest{}); err != nil {
+		t.Fatal(err)
+	}
+	var tools sdk.ToolRegistry
+	if err := c.Inject("ctx.tools", &tools); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"tool_discover", "tool_activate"} {
+		if !slices.Contains(toolNames(tools.List()), n) {
+			t.Fatalf("%s 必须常驻:%v", n, toolNames(tools.List()))
+		}
+	}
+	tools.Register(&namedTierTool{name: "hidden", tier: sdk.TierDeferred})
+	out, err := tools.Execute(context.Background(), "tool_discover", "{}")
+	if err != nil || !strings.Contains(fmt.Sprint(out), "hidden") {
+		t.Fatalf("discover 应列出未打开的工具:%v %v", out, err)
+	}
+	if out, err := tools.Execute(context.Background(), "tool_activate", `{"name":"hidden"}`); err != nil ||
+		!strings.Contains(fmt.Sprint(out), "activated") {
+		t.Fatalf("activate 应成功:%v %v", out, err)
+	}
+	if !slices.Contains(toolNames(tools.List()), "hidden") {
+		t.Fatal("激活后 hidden 应进 List")
+	}
+	// 空名字:硬错;未知名字:结构化回执(不 panic)
+	// 工具自身的错误经流水线落进 res.Error(不是 Execute 的 err)
+	if res, err := tools.Execute(context.Background(), "tool_activate", `{}`); err != nil || !strings.Contains(res.Error, "缺 name") {
+		t.Fatalf("缺 name 应报错:%v %+v", err, res)
+	}
+	out, err = tools.Execute(context.Background(), "tool_activate", `{"name":"nope"}`)
+	if err != nil || !strings.Contains(fmt.Sprint(out), "不存在") {
+		t.Fatalf("未知名字应给可操作回执:%v %v", out, err)
 	}
 }

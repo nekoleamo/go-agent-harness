@@ -437,3 +437,81 @@ func TestGlobalInstructionsTruncatedOnInject(t *testing.T) {
 		t.Fatalf("reload 后应按新内容原样注入:\n%s", sys[len(sys)-80:])
 	}
 }
+
+// —— 按需工具清单(P1-1e) ——
+
+// stubTierCtx 注册一个假的 ctx.tools(只实现分档接口)的工具替身。
+type stubTier struct {
+	deferred []sdk.ToolDefinition
+	activate []string
+}
+
+func (s *stubTier) SetDeferred([]string)           {}
+func (s *stubTier) SetCore([]string)               {}
+func (s *stubTier) Deferred() []sdk.ToolDefinition { return s.deferred }
+func (s *stubTier) Activate(name string) error     { s.activate = append(s.activate, name); return nil }
+
+// TestAssembleDeferredToolsSection 未激活的按需工具:名字 + 一句话进提示,参数定义不进。
+func TestAssembleDeferredToolsSection(t *testing.T) {
+	st := &stubTier{deferred: []sdk.ToolDefinition{
+		{Name: "image_ops", Description: "图像编辑(裁剪/缩放)"},
+		{Name: "subagent", Description: "派子代理\n第二行不该出现"},
+	}}
+	c := newFakeCtx()
+	if err := c.Provide("ctx.tools", st); err != nil {
+		t.Fatal(err)
+	}
+	pl := &Plugin{}
+	if _, err := pl.Start(c, &sdk.Manifest{ID: "host-system-prompt"}); err != nil {
+		t.Fatal(err)
+	}
+	var svc sdk.SystemPromptService
+	if err := c.Inject("ctx.systemPrompt", &svc); err != nil {
+		t.Fatal(err)
+	}
+	msgs := svc.Assemble(nil, []sdk.ToolDefinition{{Name: "shell", Description: "跑命令"}})
+	text := msgs[0].Content
+	for _, want := range []string{"按需工具", "tool_activate", "image_ops: 图像编辑", "subagent: 派子代理"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("提示缺 %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "第二行不该出现") || strings.Contains(text, "InputSchema") {
+		t.Fatalf("一句话摘要应只取首行:\n%s", text)
+	}
+
+	// Breakdown 与真实组装同口径(诊断不许少报这一段)
+	insp, ok := svc.(sdk.SystemPromptInspector)
+	if !ok {
+		t.Fatal("应实现 SystemPromptInspector")
+	}
+	found := false
+	for _, p := range insp.Breakdown([]sdk.ToolDefinition{{Name: "shell"}}) {
+		if strings.HasPrefix(p.Label, "按需工具(") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("Breakdown 应含「按需工具」段")
+	}
+}
+
+// TestDeferredToolsFallbacks 没有分档能力时一律当"没有按需工具"(行为与分档前逐字一致)。
+func TestDeferredToolsFallbacks(t *testing.T) {
+	// 1) Service 没有 ctx(单测/独立部署)
+	if got := (&Service{}).deferredTools(); got != nil {
+		t.Fatalf("无 ctx 应为空:%v", got)
+	}
+	// 2) 装配了 ctx.tools,但它不实现分档接口
+	c := newFakeCtx()
+	if err := c.Provide("ctx.tools", struct{}{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := (&Service{ctx: c}).deferredTools(); got != nil {
+		t.Fatalf("不支持分档时应为空:%v", got)
+	}
+	// 3) 根本没装配 ctx.tools
+	if got := (&Service{ctx: newFakeCtx()}).deferredTools(); got != nil {
+		t.Fatalf("未装配 ctx.tools 时应为空:%v", got)
+	}
+}

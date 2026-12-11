@@ -20,6 +20,10 @@ type PluginInfo struct {
 	// Manage 声明管理域(单一事实源=catalogue 声明,web/tui 展示层透传,勿另行硬编码):
 	// external(已外部化,勿启停)| scenario(场景专用,勿启)| 空(常规,按运行态派生 host/web)。
 	Manage string
+	// DeferredTools 该插件提供的**按需工具名**(catalogue 声明,P1-1e):默认不发 schema,
+	// 模型经 tool_discover/tool_activate 打开。bundle 的 data.deferred_tools / data.core_tools
+	// 可覆盖(见 plugins/host/host-tools)。
+	DeferredTools []string
 }
 
 // PluginManager 服务(ctx.pluginManager):运行期插拔。

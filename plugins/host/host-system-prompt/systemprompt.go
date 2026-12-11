@@ -295,6 +295,17 @@ func (s *Service) assemble(history []sdk.LLMMessage, tools []sdk.ToolDefinition,
 		sb.WriteString(strings.Join(names, "、"))
 		sb.WriteString("(完整定义与参数见 API 的 tools 字段)")
 	}
+	// 按需工具(P1-1e):与 Breakdown 同一份口径,只给「名字 + 一句话」。
+	if deferred := s.deferredTools(); len(deferred) > 0 {
+		sb.WriteString("\n\n按需工具(默认未下发参数定义;需要时先 tool_activate(名字),再按真名调用 —— 权限/审批与常驻工具一致):\n")
+		for i, d := range deferred {
+			if i > 0 {
+				sb.WriteString("\n")
+			}
+			sb.WriteString("- ")
+			sb.WriteString(d.Summary())
+		}
+	}
 	system := sdk.LLMMessage{Role: sdk.RoleSystem, Content: sb.String()}
 	return append([]sdk.LLMMessage{system}, history...)
 }
@@ -398,6 +409,17 @@ func (s *Service) Breakdown(tools []sdk.ToolDefinition) []sdk.PromptPart {
 		parts = append(parts, part(fmt.Sprintf("工具名清单(%d 个)", len(tools)),
 			"可用工具:"+strings.Join(names, "、")+"(完整定义与参数见 API 的 tools 字段)"))
 	}
+	// 按需工具(P1-1e):只给「名字 + 一句话」,激活后才发完整 schema。
+	// 为什么不把未激活工具的 schema 一起下发:那正是这条分档机制要省下的钱。
+	if deferred := s.deferredTools(); len(deferred) > 0 {
+		lines := make([]string, 0, len(deferred))
+		for _, d := range deferred {
+			lines = append(lines, "- "+d.Summary())
+		}
+		parts = append(parts, part(fmt.Sprintf("按需工具(%d 个,未打开)", len(deferred)),
+			"下列工具默认不下发参数定义。需要时先 tool_activate(名字),再按真名调用(权限/审批与常驻工具一致):\n"+
+				strings.Join(lines, "\n")))
+	}
 	return parts
 }
 
@@ -408,4 +430,19 @@ func (s *Service) writeInstrBlock(sb *strings.Builder, content, header string) {
 	}
 	sb.WriteString(header)
 	sb.WriteString(trimmed)
+}
+
+// deferredTools 取当前未激活的按需工具(注册表未实现分档 = 没有,返回 nil)。
+//
+// 每次组装现查(不缓存):激活是**本进程内**的状态变化,缓存住会让刚打开的工具有一轮延迟
+// 从清单里消失又出现 —— 模型两次看到的清单不一致,只会反复激活同一个工具。
+func (s *Service) deferredTools() []sdk.ToolDefinition {
+	if s.ctx == nil {
+		return nil
+	}
+	var tc sdk.ToolTierController
+	if err := s.ctx.Inject("ctx.tools", &tc); err != nil || tc == nil {
+		return nil
+	}
+	return tc.Deferred()
 }

@@ -53,6 +53,7 @@ import (
 	"github.com/nekoleamo/go-agent-harness/plugins/ui/ui-tui-app"
 	"github.com/nekoleamo/go-agent-harness/plugins/ui/ui-web-app"
 	"github.com/nekoleamo/go-agent-harness/sdk"
+	"sort"
 )
 
 // Def 插件定义:工厂 + 清单 + 所属 bundle + 管理域声明。
@@ -304,4 +305,47 @@ func RegisterAll(r interface {
 		_ = id
 	}
 	return nil
+}
+
+// deferredTools 按需工具声明(插件 id → 工具名;P1-1e)。
+//
+// 为什么单独一张表而不是塞进上面每个 Def:分档是**成本策略**,要能一眼审完"默认不进每轮
+// 前缀的到底是哪些工具"。塞进两百行的 Def 字面量里,改一个名字要在几千行里找,审的人只看
+// 得见自己那一行。放进表里,整张策略 20 行读完。
+//
+// 判据(为什么这些是 deferred,不是 core):
+//   - 低频或专门用途:图像/文档/子代理/工作流/跨会话检索/记忆/网页/规划模式;
+//   - 基础动作留 core:shell、file_read/write/append/edit/grep/glob/list、ask、todo、job_*、
+//     角色与技能索引(read_role/read_skill/list_*)、以及分档工具自身。
+//   - 文件管理类(move/delete/rename/restore/copy/trash_list/mkdir)是**偶发**动作,按需打开。
+//
+// 覆盖关系(优先级从高到低):bundle entry 的 data.core_tools → data.deferred_tools →
+// 工具自述 Tier → 本表。见 plugins/host/host-tools(SetCore/SetDeferred)。
+var deferredTools = map[string][]string{
+	"tool-image":          {"image_ops"},
+	"tool-doc":            {"doc_list", "doc_open", "read_document"},
+	"tool-subagent":       {"subagent"},
+	"tool-session-search": {"session_search"},
+	"tool-memory":         {"memory"},
+	"tool-workflow":       {"workflow", "workflow_collect"},
+	"tool-auto-plan":      {"auto_plan"},
+	"tool-web":            {"web_search", "web_fetch"},
+	"tool-files":          {"file_move", "file_delete", "file_rename", "file_restore", "file_copy", "file_trash_list", "file_mkdir"},
+}
+
+// DeferredFor 取某插件声明的按需工具名(无声明 = nil)。
+func DeferredFor(id string) []string { return deferredTools[id] }
+
+// AllDeferredTools 全部按需工具名(诊断/测试用,按插件 id 稳定顺序展开)。
+func AllDeferredTools() []string {
+	ids := make([]string, 0, len(deferredTools))
+	for id := range deferredTools {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	var out []string
+	for _, id := range ids {
+		out = append(out, deferredTools[id]...)
+	}
+	return out
 }

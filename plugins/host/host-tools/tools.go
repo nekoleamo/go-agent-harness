@@ -19,13 +19,48 @@ type Plugin struct{}
 
 func (p *Plugin) Name() string { return "host-tools" }
 
-// Start 注册 ctx.tools 服务。
-func (p *Plugin) Start(c sdk.Ctx, _ *sdk.Manifest) (sdk.Disposer, error) {
-	r := &reg{c: c, tools: make(map[string]sdk.Tool), logger: c.Logger()}
+// Start 注册 ctx.tools 服务(含工具分档与 tool_discover/tool_activate)。
+func (p *Plugin) Start(c sdk.Ctx, m *sdk.Manifest) (sdk.Disposer, error) {
+	r := &reg{c: c, tools: make(map[string]sdk.Tool), logger: c.Logger(),
+		forcedDeferred: map[string]bool{}, forcedCore: map[string]bool{},
+		tier: map[string]sdk.ToolTier{}, activated: map[string]bool{}}
+	// 分档声明先落表再 Provide:**插件启动顺序不保证**,先声明后注册/先注册后声明都要落对。
+	if m != nil {
+		r.SetDeferred(stringList(m.Data["deferred_tools"]))
+		r.SetCore(stringList(m.Data["core_tools"]))
+	}
+	// catalogue 声明(system.catalogue 由 boot 提供;测试/极简宿主没有就是"没有声明")。
+	var cat map[string]sdk.PluginInfo
+	if err := c.Inject("system.catalogue", &cat); err == nil {
+		for _, info := range cat {
+			r.SetDeferred(info.DeferredTools)
+		}
+	}
 	if err := c.Provide("ctx.tools", r); err != nil {
 		return nil, err
 	}
-	return func() {}, nil
+	// 两个分档工具自身必须是 core(否则模型连"怎么打开工具"都看不到)。
+	d1 := r.Register(&toolDiscover{r: r})
+	d2 := r.Register(&toolActivate{r: r})
+	return func() { d2(); d1() }, nil
+}
+
+// stringList 把配置里的数组(any)收敛成字符串清单(容忍坏类型:跳过而不是整体失败)。
+func stringList(v any) []string {
+	raw, ok := v.([]any)
+	if !ok {
+		if ss, ok := v.([]string); ok {
+			return ss
+		}
+		return nil
+	}
+	out := make([]string, 0, len(raw))
+	for _, item := range raw {
+		if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
+			out = append(out, strings.TrimSpace(s))
+		}
+	}
+	return out
 }
 
 type reg struct {
@@ -41,6 +76,14 @@ type reg struct {
 	// 由 host-roles 按“当前角色排除清单”安装;每次 List/Execute 现算 ⇒ 切角色即生效。
 	// 用指针包装是为了让 Disposer 能识别“当前装的还是不是自己那一个”(函数值不可比)。
 	filter *toolFilter
+
+	// —— 工具分档(P1-1e)——
+	// forcedDeferred/forcedCore 是装配层的覆盖表(catalogue 声明 + bundle data),按名字生效,
+	// 因此**先声明后注册**与**先注册后声明**都能落对(插件启动顺序不保证)。
+	forcedDeferred map[string]bool
+	forcedCore     map[string]bool
+	tier           map[string]sdk.ToolTier // 注册时算定的分档
+	activated      map[string]bool         // deferred 且已激活
 }
 
 // toolFilter 可见性判定函数的包装体(只为取得可比较的身份)。
@@ -78,6 +121,7 @@ func (r *reg) Register(t sdk.Tool) sdk.Disposer {
 	}
 	r.tools[def.Name] = t
 	r.order = append(r.order, def.Name)
+	r.tier[def.Name] = r.tierOf(def)
 	r.mu.Unlock()
 
 	var once sync.Once
@@ -195,6 +239,9 @@ func (r *reg) List() []sdk.ToolDefinition {
 	out := make([]sdk.ToolDefinition, 0, len(r.order))
 	for _, n := range r.order {
 		def := r.tools[n].Definition()
+		if r.tier[n] == sdk.TierDeferred && !r.activated[n] {
+			continue // 按需工具:未激活时不进 schema(只在一行清单里露名字)
+		}
 		if r.filter != nil && !r.filter.visible(def) {
 			continue
 		}
@@ -374,4 +421,154 @@ var callSeq uint64
 
 func newCallID() string {
 	return fmt.Sprintf("call_%d", atomic.AddUint64(&callSeq, 1))
+}
+
+// —— 工具分档(P1-1e):实现 sdk.ToolTierController ——
+
+// tierOf 算定一个工具的分档:装配层覆盖 > 工具自述 > core。
+// 调用方必须持有锁(或确保没有并发写)—— 只在 Register/SetDeferred/SetCore 里调。
+func (r *reg) tierOf(def sdk.ToolDefinition) sdk.ToolTier {
+	if r.forcedCore[def.Name] {
+		return sdk.TierCore
+	}
+	if r.forcedDeferred[def.Name] {
+		return sdk.TierDeferred
+	}
+	if def.Tier == sdk.TierDeferred {
+		return sdk.TierDeferred
+	}
+	return sdk.TierCore
+}
+
+// SetDeferred 把若干工具名标成按需(catalogue 声明 + bundle data 汇总后调用)。
+func (r *reg) SetDeferred(names []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, n := range names {
+		n = strings.TrimSpace(n)
+		if n == "" {
+			continue
+		}
+		r.forcedDeferred[n] = true
+		delete(r.forcedCore, n)
+		if t, ok := r.tools[n]; ok {
+			r.tier[n] = r.tierOf(t.Definition())
+		}
+	}
+}
+
+// SetCore 把若干工具名强制拉回 core(bundle 的 data.core_tools 覆盖)。
+func (r *reg) SetCore(names []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, n := range names {
+		n = strings.TrimSpace(n)
+		if n == "" {
+			continue
+		}
+		r.forcedCore[n] = true
+		delete(r.forcedDeferred, n)
+		if _, ok := r.tools[n]; ok {
+			r.tier[n] = sdk.TierCore
+		}
+	}
+}
+
+// Deferred 当前未激活的按需工具(按注册序;可见性过滤同样生效 —— 角色排除的工具不该被
+// 提示"可以激活")。
+func (r *reg) Deferred() []sdk.ToolDefinition {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]sdk.ToolDefinition, 0, len(r.order))
+	for _, n := range r.order {
+		if r.tier[n] != sdk.TierDeferred || r.activated[n] {
+			continue
+		}
+		def := r.tools[n].Definition()
+		if r.filter != nil && !r.filter.visible(def) {
+			continue
+		}
+		out = append(out, def)
+	}
+	return out
+}
+
+// Activate 激活一个按需工具:从此它进 List(),并**仍走原有注册**执行 ——
+// 不做代理工具,所以 approval_tools 的逐工具裁决、路径沙箱、超时都照旧。
+func (r *reg) Activate(name string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.tools[name]; !ok {
+		return fmt.Errorf("工具 %q 不存在(可先 tool_discover 看有哪些按需工具;插件可能未启用)", name)
+	}
+	if r.tier[name] != sdk.TierDeferred {
+		return fmt.Errorf("工具 %q 本来就是常驻工具,不需要激活", name)
+	}
+	r.activated[name] = true
+	return nil
+}
+
+// —— 分档工具:发现与激活(P1-1e)——
+//
+// 激活即**真注册**(走同一次 registry):不做"代理工具"这种间接层,否则 approval_tools
+// 的逐工具规则会被一个间接名整体绕过(与 mcp_call 当年那个洞同类)。
+
+// toolDiscover 列出未激活的按需工具(名字 + 一句话)。
+type toolDiscover struct{ r *reg }
+
+func (t *toolDiscover) Definition() sdk.ToolDefinition {
+	return sdk.ToolDefinition{
+		Name:               "tool_discover",
+		Description:        "列出当前**未打开**的工具(名字 + 一句话用途)。需要其中某个时先 tool_activate 打开它,再照常调用。",
+		InputSchema:        map[string]any{"type": "object"},
+		PathParamsDeclared: true,
+	}
+}
+
+func (t *toolDiscover) Execute(_ context.Context, _ string) (any, error) {
+	list := t.r.Deferred()
+	items := make([]map[string]any, 0, len(list))
+	for _, def := range list {
+		items = append(items, map[string]any{"name": def.Name, "summary": def.Summary()})
+	}
+	if len(items) == 0 {
+		return map[string]any{"tools": items, "note": "没有未打开的按需工具(全部已可用)"}, nil
+	}
+	return map[string]any{"tools": items}, nil
+}
+
+// toolActivate 打开一个按需工具。
+type toolActivate struct{ r *reg }
+
+func (t *toolActivate) Definition() sdk.ToolDefinition {
+	return sdk.ToolDefinition{
+		Name: "tool_activate",
+		Description: "打开一个按需工具(名字从 tool_discover 取)。打开后它的完整参数即可用,直接按真名调用 —— " +
+			"权限/审批/沙箱与常驻工具完全一致。",
+		InputSchema: map[string]any{
+			"type":     "object",
+			"required": []any{"name"},
+			"properties": map[string]any{
+				"name": map[string]any{"type": "string", "description": "工具名(见 tool_discover)"},
+			},
+		},
+		PathParamsDeclared: true, // name 是工具标识,不是文件路径
+	}
+}
+
+func (t *toolActivate) Execute(_ context.Context, args string) (any, error) {
+	var a struct {
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal([]byte(args), &a); err != nil {
+		return nil, fmt.Errorf("tool_activate: args: %w", err)
+	}
+	name := strings.TrimSpace(a.Name)
+	if name == "" {
+		return nil, fmt.Errorf("tool_activate: 缺 name(可先 tool_discover 看有哪些按需工具)")
+	}
+	if err := t.r.Activate(name); err != nil {
+		return map[string]any{"error": err.Error()}, nil
+	}
+	return map[string]any{"activated": name, "note": "已打开:现在可以直接调用 " + name}, nil
 }

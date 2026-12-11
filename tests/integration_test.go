@@ -56,7 +56,8 @@ func buildTestEnv(t *testing.T) (*ctx.Ctx, *plugin.Registry) {
 func catalogueInfoForTest() map[string]sdk.PluginInfo {
 	out := make(map[string]sdk.PluginInfo)
 	for id, d := range catalogue.All {
-		out[id] = sdk.PluginInfo{ID: id, Type: d.Manifest.Type, Bundle: d.Bundle}
+		out[id] = sdk.PluginInfo{ID: id, Type: d.Manifest.Type, Bundle: d.Bundle,
+			DeferredTools: catalogue.DeferredFor(id)}
 	}
 	return out
 }

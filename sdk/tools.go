@@ -1,7 +1,10 @@
 // 工具定义与执行流水线(对齐设计 §5.5:工具定义 MCP 兼容 JSON Schema)。
 package sdk
 
-import "context"
+import (
+	"context"
+	"strings"
+)
 
 // ToolDefinition MCP 兼容工具定义:name/description/inputSchema(JSON Schema)。
 // TimeoutMs 工具级执行超时(P0-2,host-bridge 覆写全局 3s 桥超时);0 = 使用默认。
@@ -30,6 +33,15 @@ type ToolDefinition struct {
 	// 否则 `mcp_call{name:"mcp_srv_write",arguments:{path:"…"}}` 的内层路径不经任何裁决
 	// (审批维度已按真实名匹配,路径维度此前没有,属同一类间接绕过)。
 	ProxyArgsParam string `json:"proxy_args_param,omitempty"`
+
+	// Tier 工具分档(成本语义):core = 每轮随 schema 下发;deferred = 默认只给一行清单,
+	// 模型用 tool_discover/tool_activate 打开后才进 schema。缺省(空)= core。
+	//
+	// 为什么要有这一层:45 个工具的 schema 约 20 KB,占每轮固定前缀的一半以上;而其中
+	// 图像/文档/子代理/工作流这类**低频专门能力**,大多数回合一次都用不到。分档把「能力不减」
+	// 与「前缀不涨」同时兑现 —— 激活走**同一次真实注册**,不是代理工具(那会毁掉
+	// approval_tools 的逐工具裁决)。
+	Tier ToolTier `json:"tier,omitempty"`
 
 	// ApprovalTargetParam 可选**能力声明**:本工具是「代理工具」—— 一次调用代表对**另一个
 	// 工具**的调用(如 MCP 检索模式的 mcp_call:name 参数承载真实工具名)。
@@ -235,4 +247,42 @@ type ToolRegistry interface {
 	//   tools/post-execute(waterfall)
 	//   tool/result(emit 广播结果)
 	Execute(ctx context.Context, name, args string) (*ToolResult, error)
+}
+
+// ToolTier 工具分档(见 ToolDefinition.Tier)。
+type ToolTier string
+
+const (
+	// TierCore 核心工具:每轮随 schema 下发。
+	TierCore ToolTier = "core"
+	// TierDeferred 按需工具:默认只列名字与一句话,激活后才下发 schema。
+	TierDeferred ToolTier = "deferred"
+)
+
+// ToolTierController 工具分档的**装配面**(可选能力:注册表未实现时全部工具都按 core 处理)。
+//
+// 为什么放在可选接口里而不是 ToolRegistry 上:外部/测试注册表实现不必为此改一行 ——
+// 能力不存在时退化成「没有分档」,行为与分档前逐字一致(与 ctx.commands/ctx.notices 同款纪律)。
+type ToolTierController interface {
+	// SetDeferred 把若干工具名标成按需(可重复调用;装配层从 catalogue 与 bundle data 汇总而来)。
+	SetDeferred(names []string)
+	// SetCore 把若干工具名强制拉回 core(bundle 的 data.core_tools 覆盖用)。
+	SetCore(names []string)
+	// Deferred 当前仍处于「未激活」的按需工具(按名升序)。
+	Deferred() []ToolDefinition
+	// Activate 激活一个按需工具(激活后即进 List());未知名字返回错误。
+	Activate(name string) error
+}
+
+// ToolSummary 一行式的工具摘要(未激活工具的提示清单用:名字 + 一句话)。
+func (d ToolDefinition) Summary() string {
+	desc := strings.TrimSpace(d.Description)
+	if i := strings.IndexByte(desc, '\n'); i >= 0 {
+		desc = desc[:i]
+	}
+	r := []rune(strings.TrimSpace(desc))
+	if len(r) > 40 {
+		desc = string(r[:40]) + "…"
+	}
+	return d.Name + ": " + desc
 }

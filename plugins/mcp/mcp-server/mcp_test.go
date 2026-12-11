@@ -168,8 +168,16 @@ func TestServeProtocol(t *testing.T) {
 	var lst struct {
 		Tools []toolDef `json:"tools"`
 	}
-	if err := json.Unmarshal(m["2"].Result, &lst); err != nil || len(lst.Tools) != 2 {
-		t.Fatalf("tools/list 应 2 个工具: %s", m["2"].Result)
+	// 4 个 = 本用例装的 greet/boom + host-tools 自带的分档工具(tool_discover/tool_activate)
+	if err := json.Unmarshal(m["2"].Result, &lst); err != nil || len(lst.Tools) != 4 {
+		t.Fatalf("tools/list 应 4 个工具(含分档工具): %s", m["2"].Result)
+	}
+	have := map[string]bool{}
+	for _, td := range lst.Tools {
+		have[td.Name] = true
+	}
+	if !have["greet"] || !have["boom"] {
+		t.Fatalf("tools/list 应含 greet/boom: %s", m["2"].Result)
 	}
 	// id=3 tools/call 回传问候
 	var cl struct {

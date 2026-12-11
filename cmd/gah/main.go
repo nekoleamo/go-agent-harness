@@ -587,7 +587,8 @@ func assembleAndStart(logger *slog.Logger, tree *config.Tree, profilePath string
 func catalogueInfo() map[string]sdk.PluginInfo {
 	out := make(map[string]sdk.PluginInfo)
 	for id, d := range catalogue.All {
-		out[id] = sdk.PluginInfo{ID: id, Type: d.Manifest.Type, Bundle: d.Bundle, Manage: d.Manage}
+		out[id] = sdk.PluginInfo{ID: id, Type: d.Manifest.Type, Bundle: d.Bundle, Manage: d.Manage,
+			DeferredTools: catalogue.DeferredFor(id)}
 	}
 	return out
 }
