@@ -34,6 +34,13 @@ func JailDir() string { return filepath.Join(Home(), "jail") }
 // 回收站路径由工具内部派生,不是用户给的写目标。
 func TrashDir() string { return filepath.Join(Home(), "trash") }
 
+// ScheduleDir 数据根下的定时计划根($GAH_HOME/schedules)。
+//
+// 与 RolesDir 同一理由:布局有两个消费方 —— 计划存储(host-schedule 的 store/lease)与
+// 停用自检(host-notices 启动时要数「还有几条计划没删」)。停用后 host-schedule 不装配,
+// 这份目录知识若只活在它手里就没人知道了,所以锚点放 sdk。
+func ScheduleDir() string { return filepath.Join(Home(), "schedules") }
+
 // RolesDir 数据根下的角色根($GAH_HOME/roles)。
 //
 // 为什么放在 sdk 而不是 internal/roles:布局知识有两个消费方 —— 角色存储(internal/roles,

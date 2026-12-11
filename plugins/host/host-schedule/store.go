@@ -26,7 +26,8 @@ const fileHeader = "# gah 定时计划(NOND-W4):由界面/`/schedule` 命令维�
 var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
 // schedulesDir 计划目录(每次现算,便于测试与运行期 GAH_HOME 变化)。
-func schedulesDir() string { return filepath.Join(sdk.Home(), "schedules") }
+// 路径知识在 sdk.ScheduleDir(与 host-notices 的停用自检共用)。
+func schedulesDir() string { return sdk.ScheduleDir() }
 
 // validID 校验计划 ID。
 func validID(id string) bool { return idPattern.MatchString(id) }

@@ -29,7 +29,7 @@
 | **Approval, three levels** | open / smart (default, asks and waits) / strict; no confirmation channel means a safe reject |
 | **Sessions and context** | Per-project isolation, multiple sessions, fork/clone/tree, rolling summarisation over budget, `/cache` hit-rate diagnostics, `/usage` cross-session usage |
 | **Parallel sessions** | Web/desktop tabs run independently; within one session turns stay strictly serialised, single writer per session log |
-| **Jobs and schedules** | Background jobs, starlark workflows, subagent fan-out, git worktree isolation, scheduled tasks (Chinese scheduling controls, incl. lunar calendar) |
+| **Jobs and schedules** | Background jobs, starlark workflows, subagent fan-out, git worktree isolation, scheduled tasks (Chinese scheduling controls, incl. lunar calendar; **disabled by default**, see below) |
 | **Notice channel** | `ctx.notices` messages aimed at humans (not in the session log, no tokens); TUI uses terminal notifications, the desktop shell uses system notifications |
 | **MCP / ACP, both ways** | MCP client bridge and server mode; `gah acp` is a first-class agent for editors, `acp-client` delegates work to external coding agents |
 | **Plugin install** | CLI `/install` and the Web panel share one core: source pinning with drift guard, `--prebuilt`, integrity gate, start/stop at will |
@@ -169,7 +169,7 @@ Commands register into `ctx.commands` and work in TUI / Web / headless behind th
 | `/role list\|use\|new\|rm\|export\|import` · `/role-pack export\|import` | roles and role packs |
 | `/skill-export` · `/skill-import` | skill packs |
 | `/diff [path]` · `/recap` · `/traj` · `/plan` · `/todo` | change review / recap / trajectory / plan / todos |
-| `/jobs` · `/worktree` · `/schedule` | background jobs / isolated worktrees / schedules |
+| `/jobs` · `/worktree` · `/schedule` | background jobs / isolated worktrees / schedules (`/schedule` exists only when host-schedule is enabled back) |
 | `/backup [dest]\|list\|restore <name>` | whole-home backup and restore |
 | `/preview <path>` · `/search <word>` · `/theme [name]` | document preview / in-session search / theme |
 | `/export [path]` | export the session (`.html` = self-contained page, otherwise jsonl; Web/desktop equivalent: sidebar ⤓ and the top-bar "Export") |
@@ -191,7 +191,7 @@ Commands register into `ctx.commands` and work in TUI / Web / headless behind th
 | `workflow` / `workflow_collect` | starlark scripts composing tool calls (sandboxed, can run in background) |
 | `job_list` / `job_output` / `job_kill` | background jobs |
 | `memory` · `todo` · `auto_plan` · `session_search` | cross-session memory / todos / plan mode / past-session search |
-| `schedule` | schedule management (disabled by default, enable in the config layer) |
+| `schedule` | schedule management (**disabled by default**: the host-schedule plugin is not assembled, so the `/schedule` command and the settings section disappear with it; to re-enable, add a project bundle patch setting `enabled: true` on host-schedule and tool-schedule) |
 | `subagent` | subagent delegation; `isolate="worktree"` runs it in a managed git worktree |
 | `list_skills` / `read_skill` · `list_roles` / `read_role` | skills and roles (roles are read-only; writes go through `/role` and the panel) |
 | `mcp_<server>_<tool>` · `mcp_search` / `mcp_call` | MCP tools (direct mode / on-demand search mode) |
@@ -212,7 +212,7 @@ Main REST surface (unwired services answer 503/501):
 | `GET/POST /api/sessions` · `rename` · `/api/sessions/{id}/export` | session list and switch/new/spawn/fork/clone/delete / rename / export |
 | `GET/POST/DELETE /api/providers` · `GET /api/models?all=1` | provider CRUD and model aggregation |
 | `GET /api/tools` · `POST /api/tools/{name}` · `GET /api/commands` | direct tool and command calls |
-| `GET/POST /api/schedules` (`PATCH` / `DELETE` / `run` / `resolve`) | schedules; `resolve` turns Chinese text or cron into a schedule |
+| `GET/POST /api/schedules` (`PATCH` / `DELETE` / `run` / `resolve`) | schedules; `resolve` turns Chinese text or cron into a schedule (503 "schedule service not assembled" in the default assembly) |
 | `GET/POST /api/mcp` · `GET /api/plugins` · `POST /api/plugins/{id}/load\|unload` | MCP config (write plus hot reload) / plugin toggling |
 | `POST /api/attachments` + `GET /attachments/...` | attachment upload (20MB, type allow-list) / preview |
 | `GET /api/jobs` · `GET /api/todo` · `GET/POST /api/backup` | jobs / todos / backup and restore |

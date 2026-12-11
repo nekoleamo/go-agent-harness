@@ -22,7 +22,7 @@ import { clip, newTraj, trajOverview, trajPush, turnSpeedLine, turnStats, type T
 import { SessionCache, switchPlan, type SwitchPlan } from './sessioncache'
 import { changesPush, changesStats, newChanges, type ChangesModel } from './changes'
 import {
-  BOARD_CARDS,
+  boardCardIds,
   boardCards as makeBoardCards,
   jobStateLabel,
   moveCard,
@@ -537,9 +537,14 @@ async function refreshJobs(): Promise<void> {
 }
 // —— S-P2-2 看板:三份投影的聚合量 + 任务/计划摘要(卡片内容在 board.ts 派生) ——
 const planInfo = ref<{ total: number; enabled: number; next?: string; last?: string }>({ total: 0, enabled: 0 })
+// planReady 首次 /api/schedules 非 503 = 本环境装配了 host-schedule。
+// 2026-12-11 起 base 默认不装配它:那之后定时计划卡片退场、轮询也不再发请求
+// (否则每 15s 都是一次必然 503)。与设置面板的 schedReady 同一口径。
+const planReady = ref(false)
 async function refreshPlan(): Promise<void> {
   try {
     const arr = (await api.schedules()) ?? []
+    planReady.value = true
     const now = new Date()
     let next = ''
     let last = ''
@@ -559,7 +564,8 @@ async function refreshPlan(): Promise<void> {
       last: last || undefined,
     }
   } catch {
-    planInfo.value = { total: 0, enabled: 0 } // 未装配定时计划:卡片如实显示 0
+    planReady.value = false
+    planInfo.value = { total: 0, enabled: 0 } // 未装配定时计划(503):卡片整张退场,不留一个恒 0 的死入口
   }
 }
 const boardInput = computed<BoardInput>(() => {
@@ -581,7 +587,8 @@ const boardInput = computed<BoardInput>(() => {
     plan: planInfo.value,
   }
 })
-const boardList = computed(() => makeBoardCards(boardInput.value))
+const boardIds = computed<readonly string[]>(() => boardCardIds(planReady.value))
+const boardList = computed(() => makeBoardCards(boardInput.value, boardIds.value))
 const boardVisible = computed(() => visibleCards(boardList.value, board.value))
 // —— S-P2-1 侧栏停靠区操作(全部经 dock.ts 的纯函数收敛,组件不自己算) ——
 // selectDockPanel 切到指定面板(停靠区已展开时只换面板)
@@ -635,7 +642,7 @@ let jobsTimer: ReturnType<typeof setInterval> | null = null
 let planTimer: ReturnType<typeof setInterval> | null = null
 // 计划摘要只在看着板时轮询(其余视图不需要;设置面板自己另有一份)
 function syncPlanTimer(on: boolean): void {
-  if (on && !planTimer) {
+  if (on && planReady.value && !planTimer) {
     void refreshPlan()
     // 后台不轮询(批三):页面看不见时没人看这些数字,发出去只是白耗网络与服务端 IO。
     // 回前台由 onVisibility 立即补一次(见 wakePollers)。
@@ -645,10 +652,16 @@ function syncPlanTimer(on: boolean): void {
     planTimer = null
   }
 }
+// probePlan 首探:问一次 /api/schedules 才知道本环境有没有定时计划;答无就再也不问。
+async function probePlan(): Promise<void> {
+  await refreshPlan()
+  syncPlanTimer(view.value === 'board')
+}
 watch(view, (v) => syncPlanTimer(v === 'board'), { immediate: true })
 onMounted(() => {
   window.addEventListener('resize', onViewportResize)
   void refreshJobs()
+  void probePlan()
   jobsTimer = setInterval(() => { if (!hidden()) void refreshJobs() }, 5000)
   void maybeOnboard()
 })
@@ -1085,7 +1098,7 @@ function rebuild(plan: SwitchPlan): void {
   // 状态(上次运行/失败原因)必须主动刷新到设置面板。
   transport.on('schedule', gate(() => {
     schedTick.value++
-    if (view.value === 'board') void refreshPlan()
+    if (view.value === 'board' && planReady.value) void refreshPlan()
   }))
   // NOND-N1 提示帧:立即弹 toast(处理与去重在 notices.ts)。
   transport.on('notice', gate((f) => {
@@ -1276,7 +1289,7 @@ function onWake(): void {
 function wakePollers(): void {
   void refreshStats()
   void refreshJobs()
-  if (view.value === 'board') void refreshPlan()
+  if (view.value === 'board' && planReady.value) void refreshPlan()
 }
 
 // onVisibility 回到前台(桌面壳最小化恢复)同上;后台时不动(省网络)。
@@ -1838,7 +1851,7 @@ onUnmounted(() => {
             v-else-if="view === 'board'"
             :cards="boardVisible"
             :layout="board"
-            :total="BOARD_CARDS.length"
+            :total="boardIds.length"
             @move="onBoardMove"
             @toggle="onBoardToggle"
             @reset="onBoardReset"
@@ -1952,7 +1965,7 @@ onUnmounted(() => {
             v-else-if="dock.panel === 'board'"
             :cards="boardVisible"
             :layout="board"
-            :total="BOARD_CARDS.length"
+            :total="boardIds.length"
             @move="onBoardMove"
             @toggle="onBoardToggle"
             @reset="onBoardReset"

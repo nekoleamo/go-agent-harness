@@ -2,6 +2,8 @@ package hostnotices
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -205,5 +207,45 @@ func TestPayloadShapes(t *testing.T) {
 	}
 	if got := errTextOf(context.DeadlineExceeded); !strings.Contains(got, "deadline") {
 		t.Fatalf("error 载荷应取 Error() 文本: %q", got)
+	}
+}
+
+// TestNotifyScheduleDisabled 定时计划停用自检:有存量 → 一条(说清停用/条数/重开方式),
+// 同 Key 再去重;没有存量(n<=0)→ 一条都不发(不发空提示)。
+func TestNotifyScheduleDisabled(t *testing.T) {
+	var got []sdk.Notice
+	svc := newService(10, func(n sdk.Notice) { got = append(got, n) })
+	svc.NotifyScheduleDisabled(0)
+	if len(got) != 0 {
+		t.Fatalf("没有存量不该发提示: %+v", got)
+	}
+	svc.NotifyScheduleDisabled(3)
+	svc.NotifyScheduleDisabled(3) // 同 Key 去重(一人一次)
+	if len(got) != 1 {
+		t.Fatalf("存量 3 条应只发一次: %+v", got)
+	}
+	n := got[0]
+	if n.Level != sdk.NoticeWarn || !strings.Contains(n.Title, "停用") ||
+		!strings.Contains(n.Body, "3 条") || !strings.Contains(n.Body, "enabled: true") {
+		t.Fatalf("提示内容不完整: %+v", n)
+	}
+}
+
+// TestCountScheduleFiles 只数计划文件(*.yaml);目录不存在当 0(停用后目录可能已被删)。
+func TestCountScheduleFiles(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"a.yaml", "b.yaml", "notes.md"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(dir, "sub.yaml"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := countScheduleFiles(dir); got != 2 {
+		t.Fatalf("应只数 2 个 .yaml 文件,得 %d", got)
+	}
+	if got := countScheduleFiles(filepath.Join(dir, "不存在")); got != 0 {
+		t.Fatalf("目录不存在应得 0,得 %d", got)
 	}
 }

@@ -39,6 +39,16 @@ export interface BoardInput {
 /** 卡片规范顺序(也是首次打开看板时的默认顺序)。 */
 export const BOARD_CARDS = ['usage', 'turns', 'jobs', 'changes', 'plan'] as const
 
+/**
+ * boardCardIds 当前环境可用的卡片 id。
+ *
+ * 定时计划停用后(2026-12-11 起 base 默认不装配 host-schedule)整张卡片退场:留着它只会
+ * 给一个指向已隐藏设置段的死入口(「管理计划」按钮点过去什么都没有)。
+ */
+export function boardCardIds(planReady: boolean): readonly string[] {
+  return planReady ? BOARD_CARDS : BOARD_CARDS.filter((id) => id !== 'plan')
+}
+
 // —— 格式化(与 traj.ts / StatusBar 口径一致) ——
 
 /** fmtTok token 计数:1000 以下原样,千位 1 位小数 K,百万位 2 位小数 M。 */
@@ -77,8 +87,8 @@ export function jobStateLabel(s: string): string {
 
 // —— 卡片派生 ——
 
-/** boardCards 按规范顺序生成卡片(纯函数:同一输入同一输出)。 */
-export function boardCards(inp: BoardInput): BoardCard[] {
+/** boardCards 按规范顺序生成卡片(纯函数:同一输入同一输出;ids 缺省 = 全部卡片)。 */
+export function boardCards(inp: BoardInput, ids: readonly string[] = BOARD_CARDS): BoardCard[] {
   const s = inp.state
   const st = s.stats
   // 上下文占用 = 最近一次请求的实测 prompt(LastPromptTokens)。累计 PromptTokens 是多轮之和,
@@ -87,7 +97,9 @@ export function boardCards(inp: BoardInput): BoardCard[] {
   const cachePct = pct(st.CachedTokens, st.PromptTokens)
   const avgTok = inp.traj.turns > 0 ? Math.round(inp.traj.tokens / inp.traj.turns) : 0
 
-  return [
+  // 先按规范形状建全量,再按 ids 过滤:字面量带上下文类型注解,免得 filter 把 target 之类
+  // 的字面量域宽化成 string。
+  const cards: BoardCard[] = [
     {
       id: 'usage',
       title: '用量',
@@ -165,6 +177,7 @@ export function boardCards(inp: BoardInput): BoardCard[] {
       action: { label: '管理计划', target: 'settings' },
     },
   ]
+  return cards.filter((c) => ids.includes(c.id))
 }
 
 // —— 布局(pin/排序/隐藏;持久化由调用方负责) ——

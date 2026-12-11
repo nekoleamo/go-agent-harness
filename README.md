@@ -30,7 +30,7 @@
 | **审批三档** | open / smart(默认,弹确认且不超时)/ strict;无确认通道一律安全拒绝 |
 | **会话与上下文** | 项目级隔离、多会话、fork/clone/tree、超预算滚动摘要、`/cache` 命中率诊断、`/usage` 跨会话用量 |
 | **多会话并行** | Web/桌面端页签各自独立跑;同一会话内严格串行,会话日志单写者 |
-| **任务与计划** | 后台任务、workflow(starlark)、子代理 fanout、worktree 隔离、定时计划(中文排期控件,含农历) |
+| **任务与计划** | 后台任务、workflow(starlark)、子代理 fanout、worktree 隔离、定时计划(中文排期控件,含农历;**默认停用**,重开见下) |
 | **提示通道** | `ctx.notices` 面向人发提示(不进会话、不计 token);TUI 走终端通知,桌面壳走系统通知 |
 | **MCP / ACP 双向** | MCP client 桥与 server 端;`gah acp` 被编辑器当一等 agent,`acp-client` 把任务委派给外部编码 agent |
 | **插件安装** | CLI `/install` / Web 面板共用一份内核;来源固定与漂移守卫、`--prebuilt` 免构建脚本、完整性闸、随时启停 |
@@ -170,7 +170,7 @@ gah doc <path> [--json|--md|--text] [--page N] [--sheet S] [--tree] [--depth N]
 | `/role list\|use\|new\|rm\|export\|import` · `/role-pack export\|import` | 角色管理与角色包分享 |
 | `/skill-export` · `/skill-import` | 技能包导出 / 导入 |
 | `/diff [路径]` · `/recap` · `/traj` · `/plan` · `/todo` | 变更审查 / 会话速览 / 轨迹 / 规划 / 待办 |
-| `/jobs` · `/worktree` · `/schedule` | 后台任务 / 隔离工作树 / 定时计划 |
+| `/jobs` · `/worktree` · `/schedule` | 后台任务 / 隔离工作树 / 定时计划(`/schedule` 只在装回 host-schedule 后存在) |
 | `/backup [dest]\|list\|restore <名>` | 整体备份与恢复 |
 | `/preview <路径>` · `/search <词>` · `/theme [名]` | 文档预览 / 会话内搜索 / 主题切换 |
 | `/export [path]` | 导出会话(`.html` = 自包含网页,否则 jsonl;Web/桌面端等价入口见侧栏 ⤓ 与顶栏「导出」) |
@@ -192,7 +192,7 @@ gah doc <path> [--json|--md|--text] [--page N] [--sheet S] [--tree] [--depth N]
 | `workflow` / `workflow_collect` | starlark 脚本组合多步工具调用(天然沙箱,可后台) |
 | `job_list` / `job_output` / `job_kill` | 后台任务 |
 | `memory` · `todo` · `auto_plan` · `session_search` | 跨会话记忆 / 待办 / 规划模式 / 历史会话检索 |
-| `schedule` | 定时计划管理(默认停用,需在配置层打开) |
+| `schedule` | 定时计划管理(**默认停用**:宿主插件 host-schedule 不装配,/schedule 命令与设置段随之消失;重开 = 项目 bundle patch 给 host-schedule 与 tool-schedule 置 enabled: true) |
 | `subagent` | 子代理委派;`isolate="worktree"` 隔离到受管 git worktree |
 | `list_skills` / `read_skill` · `list_roles` / `read_role` | 技能与角色(角色只读,写走 `/role` 与面板) |
 | `mcp_<server>_<工具>` · `mcp_search` / `mcp_call` | MCP 工具(direct 模式 / search 按需检索) |
@@ -213,7 +213,7 @@ gah doc <path> [--json|--md|--text] [--page N] [--sheet S] [--tree] [--depth N]
 | `GET/POST /api/sessions` · `rename` `/api/sessions/{id}/export` | 会话列表与 switch/new/spawn/fork/clone/delete / 改名 / 导出 |
 | `GET/POST/DELETE /api/providers` `GET /api/models?all=1` | provider 增删改与模型聚合 |
 | `GET /api/tools` · `POST /api/tools/{name}` · `GET /api/commands` | 工具与命令直调 |
-| `GET/POST /api/schedules`(`PATCH`/`DELETE`/`run`/`resolve`) | 定时计划;`resolve` 把一句中文或 cron 解释成排期 |
+| `GET/POST /api/schedules`(`PATCH`/`DELETE`/`run`/`resolve`) | 定时计划;`resolve` 把一句中文或 cron 解释成排期(默认装配下整组返回 503「定时计划服务未装配」) |
 | `GET/POST /api/mcp` · `GET /api/plugins` · `POST /api/plugins/{id}/load\|unload` | MCP 配置(写盘 + 热重载)/ 插件启停 |
 | `POST /api/attachments` + `GET /attachments/...` | 附件上传(20MB + 类型白名单)/ 预览 |
 | `GET /api/jobs` · `GET /api/todo` · `GET/POST /api/backup` | 后台任务 / 待办 / 备份恢复 |

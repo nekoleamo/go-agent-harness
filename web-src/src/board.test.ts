@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   BOARD_CARDS,
+  boardCardIds,
   boardCards,
   fmtMs,
   fmtTok,
@@ -82,6 +83,21 @@ test('卡片集合与顺序固定(看板顺序 = 规范顺序)', () => {
     cards.map((c) => c.id),
     [...BOARD_CARDS],
   )
+})
+
+// 定时计划停用(2026-12-11 起 base 默认不装配 host-schedule):卡片整张退场 ——
+// 留着它就是「管理计划」指向已隐藏设置段的死入口。
+test('定时计划停用:计划卡不出现,其余卡片不受影响', () => {
+  const ids = boardCardIds(false)
+  assert.deepEqual([...ids], BOARD_CARDS.filter((id) => id !== 'plan'))
+  const cards = boardCards(input(), ids)
+  assert.deepEqual(
+    cards.map((c) => c.id),
+    [...ids],
+  )
+  assert.equal(cards.some((c) => c.id === 'plan'), false)
+  // 装配了定时计划时(旧行为)仍然完整
+  assert.deepEqual([...boardCardIds(true)], [...BOARD_CARDS])
 })
 
 test('用量卡:上下文=最近一次请求占用(累计量不当水位) + 缓存占比 + 窗口未知不假精确', () => {

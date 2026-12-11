@@ -303,7 +303,9 @@ func TestPluginUnloadMatrix(t *testing.T) {
 	// 含无依赖者的宿主服务(agent-loop/plugin-manager/cwd-sessions 卸载无副作用,引用仍可用)
 	// M6.8:host-bridge 依赖 host-jobs/host-fanout → 卸载需自内向外(先卸 bridge 再卸其依赖者)
 	// 依赖序:先卸依赖者(host-session-summary 依赖 cwdSessions;tool-doc 依赖 host-docview;
-	// NOND-W4 后 host-schedule 依赖 host-agent-loop → 必须先于 agent-loop 卸)
+	// NOND-W4 后 host-schedule 依赖 host-agent-loop → 必须先于 agent-loop 卸)。
+	// 注:2026-12-11 起 base 样板默认不装配 host-schedule(定时计划停用),本用例的树是**显式叠加**
+	// 它的 —— 保留这条是为了守住「按需装回时插拔仍安全」(BlockedByLoaded:tool-schedule 需要 ctx.schedule)。
 	leaves := []string{"policy-guard", "tool-shell", "host-roles", "host-skills", "mcp-bridge", "host-schedule", "host-agent-loop",
 		"host-plugin-manager", "host-session-summary", "host-cwd-sessions", "tool-doc", "host-docview",
 		"token-compress", "host-bridge", "host-jobs", "host-fanout"}

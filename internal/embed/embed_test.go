@@ -649,3 +649,41 @@ func TestWriteSeedAtomicMissingDir(t *testing.T) {
 		t.Fatalf("应把「目录不存在」原样传出(便于上层分辨原因),实际 %v", err)
 	}
 }
+
+// TestSeedBaseDisablesSchedule 定时计划默认停用(2026-12-11):两份 bundle-base 样板(embed seed 与
+// 仓库 config/)都必须把 host-schedule 关掉。只改一份 ⇒ 「新装用户没有/老用户升级后还有」的口径分裂,
+// 而这种分裂在任何界面上都看不见(老用户的落盘样板不会被覆盖),所以由测试钉住。
+func TestSeedBaseDisablesSchedule(t *testing.T) {
+	for _, path := range []string{"seed/bundle-base.yaml", "../../config/bundle-base.yaml"} {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		for _, id := range []string{"host-schedule", "tool-schedule"} {
+			if !entryDisabled(string(raw), id) {
+				t.Fatalf("%s: %s 必须 enabled: false(停用的入口要一处都不漏)", path, id)
+			}
+		}
+	}
+}
+
+// entryDisabled 判断 YAML 里 "- id: <id>" 这一条(到下一个顶层条目为止)是否 enabled: false。
+func entryDisabled(raw, id string) bool {
+	lines := strings.Split(raw, "\n")
+	for i, l := range lines {
+		if strings.TrimSpace(l) != "- id: "+id {
+			continue
+		}
+		for j := i; j < len(lines) && j < i+12; j++ {
+			v := strings.TrimSpace(lines[j])
+			if j > i && strings.HasPrefix(v, "- id: ") {
+				break // 进入下一条
+			}
+			if strings.ReplaceAll(v, " ", "") == "enabled:false" || strings.HasPrefix(v, "enabled: false") {
+				return true
+			}
+		}
+		return false
+	}
+	return false
+}

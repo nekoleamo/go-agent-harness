@@ -2639,7 +2639,7 @@ const schedRaw = ref("");
 const schedRawOpen = ref(false);
 const schedRawNote = ref("");
 const showSchedAdd = ref(false);
-const schedReady = ref(true); // 后端未装配(ctx.schedule 503)时整段只给提示
+const schedReady = ref(false); // 首次 /api/schedules 拿到对象 = 本环境装配了定时计划(503/形状不对 → 不渲染空壳)
 
 // 「周一」而不是「一」:单字既不像词、又容易被当成破折号(实看截图时被读成「—」)。
 const DOW_ZH = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];

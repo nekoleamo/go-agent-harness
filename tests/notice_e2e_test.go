@@ -13,6 +13,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -288,5 +290,40 @@ func TestNoticesEndpointUnavailableWithoutPlugin(t *testing.T) {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("未装配应 503,得 %d", resp.StatusCode)
+	}
+}
+
+// TestNoticeScheduleDisabledOnStartup 定时计划停用自检:host-schedule 未装配 + 目录里还有
+// 存量计划 → 装配时发且只发一条提示(说清「保留未删 + 怎么重开」);没有存量就一条都不发
+// (不发空提示)。停用后没有别的插件知道 schedules 目录还在,这条提示是唯一的出口。
+func TestNoticeScheduleDisabledOnStartup(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("GAH_HOME", home)
+	dir := filepath.Join(home, "schedules")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"sched-aaa", "sched-bbb"} {
+		if err := os.WriteFile(filepath.Join(dir, id+".yaml"), []byte("id: "+id+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, _ := buildNoticeEnv(t, true)
+	page := noticeSvcOf(t, c).List(0)
+	if len(page.Items) != 1 {
+		t.Fatalf("存量 2 条应只发 1 条提示,得 %d 条: %+v", len(page.Items), page.Items)
+	}
+	n := page.Items[0]
+	if n.Title != "定时计划已停用" || !strings.Contains(n.Body, "2 条") || !strings.Contains(n.Body, "enabled: true") {
+		t.Fatalf("提示内容应说清停用/条数/重开方式: %+v", n)
+	}
+}
+
+// TestNoticeScheduleDisabledSilentWhenEmpty 没有存量计划时不发空提示。
+func TestNoticeScheduleDisabledSilentWhenEmpty(t *testing.T) {
+	t.Setenv("GAH_HOME", t.TempDir())
+	c, _ := buildNoticeEnv(t, true)
+	if page := noticeSvcOf(t, c).List(0); len(page.Items) != 0 {
+		t.Fatalf("目录为空不该发提示,得 %+v", page.Items)
 	}
 }

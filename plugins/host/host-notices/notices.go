@@ -17,6 +17,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -52,6 +53,11 @@ func (p *Plugin) Start(c sdk.Ctx, m *sdk.Manifest) (sdk.Disposer, error) {
 	var sched sdk.ScheduleService
 	if err := c.Inject("ctx.schedule", &sched); err != nil {
 		sched = nil
+	}
+	// 定时计划停用自检(2026-12-11 起 base 默认不装配 host-schedule):唯一的目录持有者不在了,
+	// 存量计划会静默躺在那儿 —— 提示通道就是这类「需要人回来的时刻」的归宿。
+	if sched == nil {
+		svc.NotifyScheduleDisabled(countScheduleFiles(sdk.ScheduleDir()))
 	}
 
 	ds := []sdk.Disposer{
@@ -216,6 +222,40 @@ func (s *Service) NotifyScheduleRun(e *sdk.ScheduleRunEvent, sched sdk.ScheduleS
 			Body:   "到点时有回合在跑(未排队,可调 busy_wait_seconds 或错开时间)",
 			Source: "host-schedule", Key: "schedule:" + e.ID + ":skipped"})
 	}
+}
+
+// NotifyScheduleDisabled 启动自检:计划目录里还有存量,但调度服务没装配 → 发一条提示。
+//
+// 为什么在这里:host-schedule 停用后,没有任何插件再持有 $GAH_HOME/schedules/ 这份知识,
+// 「保留未删但不会再跑」对用户是完全不可见的。每人一次 —— 走 Key 去重,与其它提示同口径
+// (不落盘、不进会话记录)。n <= 0(没有存量)不发:不发空提示。
+func (s *Service) NotifyScheduleDisabled(n int) {
+	if n <= 0 {
+		return
+	}
+	s.Publish(sdk.Notice{
+		Level: sdk.NoticeWarn,
+		Title: "定时计划已停用",
+		Body: fmt.Sprintf("存量 %d 条计划保留未删,但不会再按时间运行;要恢复:项目 bundle patch 给 "+
+			"host-schedule 置 enabled: true", n),
+		Source: "host-schedule",
+		Key:    "schedule:disabled",
+	})
+}
+
+// countScheduleFiles 数计划目录里的计划文件(*.yaml;目录不存在 = 0)。
+func countScheduleFiles(dir string) int {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, e := range ents {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".yaml") {
+			n++
+		}
+	}
+	return n
 }
 
 // NotifyAgentError 回合出错 → 提示(错误发生时人常常已经离开去干别的了;

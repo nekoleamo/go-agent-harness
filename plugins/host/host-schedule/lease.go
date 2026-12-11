@@ -23,7 +23,7 @@ import (
 
 // leasePath 租约锁文件路径($GAH_HOME/schedules/.lease,与计划文件同目录 → 随目录迁移)。
 func leasePath() string {
-	return filepath.Join(sdk.Home(), "schedules", ".lease")
+	return filepath.Join(sdk.ScheduleDir(), ".lease")
 }
 
 // acquireLease 取调度租约。busy = 已有实例在跑(不是错误)。
