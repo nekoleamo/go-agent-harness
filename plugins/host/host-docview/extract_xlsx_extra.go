@@ -322,7 +322,7 @@ func xlsxImageBlocks(s *Service, o *ooxml, pics []string, warns *[]string) []sdk
 	budgetWarned := false
 	for _, p := range pics {
 		size := int64(0)
-		if f, ok := o.files[p]; ok {
+		if f, ok := o.parts()[p]; ok {
 			size = int64(f.UncompressedSize64)
 		}
 		name := path.Base(p)
@@ -341,7 +341,7 @@ func xlsxImageBlocks(s *Service, o *ooxml, pics []string, warns *[]string) []sdk
 		}
 		used++
 		bytes += size
-		asset := &sdk.DocAsset{ID: s.RegisterAsset(o.abs, p, mime), Mime: mime, Name: name, Bytes: size}
+		asset := &sdk.DocAsset{ID: s.RegisterAsset(o.abs(), p, mime), Mime: mime, Name: name, Bytes: size}
 		if w, h, err := o.imageDims(p); err == nil {
 			asset.W, asset.H = w, h
 		}

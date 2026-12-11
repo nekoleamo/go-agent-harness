@@ -51,7 +51,7 @@ func extractPPTX(ctx context.Context, s *Service, abs string, fi os.FileInfo, re
 	}
 	v.Blocks = p.blocks
 	v.Truncated = append(v.Truncated, p.truncated...)
-	v.Warnings = append(v.Warnings, o.warnings...)
+	v.Warnings = append(v.Warnings, o.Warnings...)
 	if len(v.Blocks) == 0 {
 		v.Blocks = []sdk.DocBlock{{Kind: sdk.DocBlockNote, Text: "pptx 无可见文本内容"}}
 	}
@@ -454,7 +454,7 @@ func (p *pptxParser) flushImages(part string) {
 			mime = mimeOf(rel.Target, nil)
 		}
 		var size int64
-		if f, ok := p.o.files[rel.Target]; ok {
+		if f, ok := p.o.parts()[rel.Target]; ok {
 			size = int64(f.UncompressedSize64)
 		}
 		name := im.name
@@ -468,7 +468,7 @@ func (p *pptxParser) flushImages(part string) {
 		}
 		p.nAsset++
 		p.assetByte += size
-		asset := &sdk.DocAsset{ID: p.s.RegisterAsset(p.abs, rel.Target, mime), Mime: mime, Name: name, Bytes: size}
+		asset := &sdk.DocAsset{ID: p.s.RegisterAsset(p.o.abs(), rel.Target, mime), Mime: mime, Name: name, Bytes: size}
 		if w, h, err := p.o.imageDims(rel.Target); err == nil {
 			asset.W, asset.H = w, h
 		}

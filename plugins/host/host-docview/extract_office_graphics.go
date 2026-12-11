@@ -100,7 +100,7 @@ func graphicsParts(o *ooxml, relSource, kindSuffix, prefix string) []string {
 	}
 	if len(out) == 0 { // 回退:按部件名前缀扫描(部分产出器不写关系)
 		names := make([]string, 0, 4)
-		for n := range o.files {
+		for n := range o.parts() {
 			if strings.HasPrefix(n, prefix) && strings.HasSuffix(n, ".xml") {
 				names = append(names, n)
 			}
