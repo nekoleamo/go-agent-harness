@@ -3,6 +3,7 @@
 // 使用者(见 ../settings/ctx.ts 的说明)。样式与父面板同源(同一份 CSS 文件),拆分不改变外观。
 import { inject } from "vue";
 import { SETTINGS_CTX, type SettingsCtx } from "../settings/ctx";
+import SettingsMemoryLibrary from "./SettingsMemoryLibrary.vue";
 
 const { memBudget, memBusy, memCand, memContent, memCounts, memDraft, memEnabled, memErr, memExtract, memFilter, memFiltering, memHasCandidates, memInject, memLimit, memMsg, memPath, memProbe, memProbeBusy, memProbeErr, memProbeText, memProject, memReady, memRetrieve, memSource, memSources, memToday, memTodayMax, memToolRemember, memUsed, memUser, memoryFilterAuto, memoryFilterKind, memoryFilterStale, memoryAccept, memoryAcceptAll, memoryAdd, memoryProbe, memoryPropose, memoryReject, memoryRejectAll, memoryRemove, memoryRemoveSource, memoryToggle } = inject(SETTINGS_CTX) as SettingsCtx;
 </script>
@@ -20,8 +21,9 @@ const { memBudget, memBusy, memCand, memContent, memCounts, memDraft, memEnabled
                   —— 记忆
                   <strong>不能覆盖</strong
                   >指令与工作规则，冲突时以指令为准。你明确说过「以后都…」「记住…」这类长期
-                  要求时，回合结束后会自动提取一次并落到下面（白名单类型直接生效，易过期的类型进候选
-                  等你确认）；也可以手动 <span class="mono">/memory add</span>。
+                  要求时，用 <span class="mono">/memory add</span> 或
+                  <span class="mono">/memory propose</span>
+                  记下来（<b>自动提取已下线</b>：本构建不接大模型，记忆不会自己冒出来）。
                 </p>
                 <p class="dim">
                   存在纯 markdown 文件 <span class="mono">{{ memPath }}</span
@@ -337,6 +339,7 @@ const { memBudget, memBusy, memCand, memContent, memCounts, memDraft, memEnabled
                     }}</span>
                   </div>
                 </div>
-              </section>
+                <SettingsMemoryLibrary />
+</section>
 </template>
 

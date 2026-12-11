@@ -1,5 +1,5 @@
 // REST 客户端(上行)+ 工具函数。核心交互纯 REST,不绕模板渲染。
-import type { AttachmentView, AuditEntry, CommandOptionsResp, InstallView, UIPluginState, CommandView, DocTree, DocView, InstructionsView, Job, McpView, MemoryView, ModelsAllResp, NoticePage, PluginInfo, ProviderInfo, RolePackResult, RoleSpec, RolesView, ScheduleResolve, SkillPackResult, Schedule, SessionEventsPage, SessionInfo, StateView, ToolDef, TrashView, UpdateCheckResp, WorkspaceInfo } from './types'
+import type { AttachmentView, AuditEntry, CommandOptionsResp, InstallView, UIPluginState, CommandView, DocTree, DocView, InstructionsView, Job, McpView, MemoryLibraryView, MemoryView, ModelsAllResp, NoticePage, PluginInfo, ProviderInfo, RolePackResult, RoleSpec, RolesView, ScheduleResolve, SkillPackResult, Schedule, SessionEventsPage, SessionInfo, StateView, ToolDef, TrashView, UpdateCheckResp, WorkspaceInfo } from './types'
 
 // 本窗口绑定的会话(多窗口/多会话作用域)。为何是本文件自己持有而不是 import 一个
 // session 模块:本文件被 Node 内置测试以「./api.ts」直接加载(那条路要求 import 带 .ts),
@@ -366,6 +366,16 @@ export const api = {
       | { action: 'reject_all' },
   ): Promise<MemoryView> {
     return req('/api/memory', { method: 'POST', headers: json, body: JSON.stringify(body) })
+  },
+  // memoryLibrary 会话检索库(浏览 / 清理 / 导入)—— 与 /memory prune|history|import 同一实现。
+  // 这些动作**只碰** mnemo.db(会话事件 + 导入的历史语料),不动 user.md / projects/*.md。
+  memoryLibrary(): Promise<MemoryLibraryView> {
+    return req('/api/memory/library')
+  },
+  memoryLibraryAct(
+    body: { action: 'prune'; days?: number } | { action: 'import'; path: string },
+  ): Promise<{ message: string; sessions?: number; events?: number; notes?: number; facts?: number; pages?: number }> {
+    return req('/api/memory/library', { method: 'POST', headers: json, body: JSON.stringify(body) })
   },
   // tools 工具清单(GET /api/tools);all=true = **全量**(管理面:被角色排除的也要列出来,
   // 否则面板分不清"被排除"与"没装这个插件");默认 = 模型可见(已过滤)。

@@ -385,6 +385,9 @@ func (s *Server) handler() http.Handler {
 	// 记忆治理面板(与 /memory 命令同一份实现;未装配 ctx.memory → 503,面板整段隐藏)
 	mux.HandleFunc("GET /api/memory", s.handleMemory)
 	mux.HandleFunc("POST /api/memory", s.handleMemory)
+	// 会话检索库(浏览/清理/导入):与 /memory prune|history|import 同一份实现
+	mux.HandleFunc("GET /api/memory/library", s.handleMemoryLibrary)
+	mux.HandleFunc("POST /api/memory/library", s.handleMemoryLibrary)
 	mux.HandleFunc("POST /api/skills", s.handleSkills)
 	mux.HandleFunc("GET /api/skills/{name}", s.handleSkillOne)
 	mux.HandleFunc("DELETE /api/skills/{name}", s.handleSkillOne)

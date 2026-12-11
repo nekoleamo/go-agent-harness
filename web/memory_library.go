@@ -1,0 +1,134 @@
+// web 会话检索库端点(P4-4i 桌面入口):浏览 / 清理 / 导入 / 库体积。
+//
+// 与 `/memory prune|history|import` **同一份实现**:两边都调 internal/memostore。
+// 面板不是第二套实现 —— 否则「命令清了 3 个会话、面板还显示旧数」这类不一致迟早出现。
+//
+// 与结论层的关系:这里的四个动作都只碰**会话检索库**(mnemo.db:会话事件 + 导入的历史语料),
+// 不动 user.md / projects/*.md。所以端点名用 /api/memory/library,而不是混进 /api/memory
+// —— 那会让人以为"清理记忆"把结论也删了。
+package web
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/nekoleamo/go-agent-harness/internal/memostore"
+)
+
+// memoryLibraryView GET /api/memory/library 的响应体。
+type memoryLibraryView struct {
+	Path    string           `json:"path"`
+	SizeB   int64            `json:"size_bytes"`
+	Exists  bool             `json:"exists"`
+	Notes   int              `json:"notes"`
+	Facts   int              `json:"facts"`
+	Pages   int              `json:"pages"`
+	RetDays int              `json:"retention_days"`
+	Items   []memostore.Note `json:"history"` // 历史语料(只读,带来源标记)
+}
+
+// handleMemoryLibrary GET 浏览 / POST 清理与导入。
+func (s *Server) handleMemoryLibrary(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		view, err := memoryLibrarySnapshot()
+		if err != nil {
+			http.Error(w, "读记忆库失败:"+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusOK, view)
+		return
+	}
+	var body struct {
+		Action string `json:"action"`
+		Days   int    `json:"days"`
+		Path   string `json:"path"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, "坏请求体", http.StatusBadRequest)
+		return
+	}
+	switch body.Action {
+	case "prune":
+		st, err := memostore.Open()
+		if err != nil {
+			http.Error(w, "记忆库打开失败:"+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		defer st.Close()
+		rep, err := st.Prune(body.Days)
+		if err != nil {
+			http.Error(w, "清理失败:"+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"sessions": rep.Sessions, "events": rep.Events, "days": rep.Days,
+			"message": pruneMessage(rep.Sessions, rep.Events, rep.Days),
+		})
+	case "import":
+		if strings.TrimSpace(body.Path) == "" {
+			http.Error(w, "缺少 path(mnemo sync export 的 NDJSON 文件)", http.StatusBadRequest)
+			return
+		}
+		f, err := os.Open(body.Path)
+		if err != nil {
+			// 打开失败是**用户给的路径问题**(400),不是环境坏了
+			http.Error(w, "打不开文件:"+err.Error(), http.StatusBadRequest)
+			return
+		}
+		defer f.Close()
+		st, err := memostore.Open()
+		if err != nil {
+			http.Error(w, "记忆库打开失败:"+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		defer st.Close()
+		rep, err := st.ImportSyncNDJSON(f)
+		if err != nil {
+			http.Error(w, "导入失败(已导入的部分保留):"+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"notes": rep.Notes, "facts": rep.Facts, "pages": rep.Pages,
+			"notes_dup": rep.NotesDup, "facts_dup": rep.FactsDup, "pages_dup": rep.PagesDup,
+			"skipped": rep.Skipped,
+			"message": "导入完成:笔记 +" + strconv.Itoa(rep.Notes) + "、事实 +" + strconv.Itoa(rep.Facts) +
+				"、页 +" + strconv.Itoa(rep.Pages) + "(只读语料,不进上下文)",
+		})
+	default:
+		http.Error(w, "未知动作:只支持 prune|import", http.StatusBadRequest)
+	}
+}
+
+// pruneMessage 清理回执(与命令面同一句话:面板与命令不该各说各的)。
+func pruneMessage(sessions, events, days int) string {
+	if sessions == 0 {
+		return "无需清理(保留期 " + strconv.Itoa(days) + " 天,没有更早的会话)"
+	}
+	return "已清理 " + strconv.Itoa(sessions) + " 个会话 / " + strconv.Itoa(events) + " 条事件(保留期 " +
+		strconv.Itoa(days) + " 天);结论层记忆未动"
+}
+
+// memoryLibrarySnapshot 读一次库状态(只读;库不存在 = 空视图而不是错误)。
+func memoryLibrarySnapshot() (memoryLibraryView, error) {
+	view := memoryLibraryView{Path: memostore.Path(), RetDays: memostore.DefaultRetentionDays, Items: []memostore.Note{}}
+	if !memostore.Exists() {
+		return view, nil
+	}
+	view.Exists = true
+	st, err := memostore.OpenRead()
+	if err != nil {
+		return view, err
+	}
+	defer st.Close()
+	view.SizeB = st.Size()
+	if n, f, p, err := st.SyncStats(); err == nil {
+		view.Notes, view.Facts, view.Pages = n, f, p
+	}
+	if items, err := st.History().List("", 50); err == nil {
+		view.Items = items
+	}
+	return view, nil
+}

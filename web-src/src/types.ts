@@ -757,6 +757,20 @@ export interface InstructionsView {
   over: boolean
 }
 
+// MemoryLibraryView 会话检索库(桌面端浏览/清理/导入入口)。
+// **只覆盖** mnemo.db:会话事件 + 从旧库导入的历史语料;结论层(user.md/projects/*.md)不在其中。
+export interface MemoryLibraryView {
+  path: string
+  exists: boolean
+  size_bytes: number
+  notes: number
+  facts: number
+  pages: number
+  retention_days: number
+  /** 历史语料(只读,Source 恒为「mnemo 历史库」;与结论层靠这个字段区分) */
+  history: { ID: number; Project: string; Kind: string; State: string; Text: string; CreatedAt: number; Source: string }[]
+}
+
 // MemoryView 跨会话记忆(记忆治理面板;与 `/memory` 命令同一份实现)。
 // user/project = 展示行(新的在前,每行带序号与来源标注)。
 // project 缺省 = 该实现不提供项目级只读列表(前端不渲染那一组,而不是显示空的骗人)。
