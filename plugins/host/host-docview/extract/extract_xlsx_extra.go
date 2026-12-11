@@ -13,7 +13,7 @@
 //
 // 纪律:零第三方依赖(stdlib zip/xml);所有部件读取过 `o.reader` 预算;批注/文本框以
 // note 块输出(文本可见),图片以 image 块 + `DocAsset` 输出(与 docx 同构)。
-package hostdocview
+package extract
 
 import (
 	"encoding/xml"
@@ -42,7 +42,7 @@ type xlsxThreadedComment struct {
 
 // xlsxSheetAnnotations 抽取当前工作表的批注/文本框/内嵌图片/隐藏行列(blocks 追加 + 警告)。
 // hiddenRows/hiddenCols 由工作表尺寸扫描顺带统计(0 = 无)。
-func xlsxSheetAnnotations(s *Service, o *ooxml, sheetPart, sheetName string, hiddenRows, hiddenCols int) ([]sdk.DocBlock, []string) {
+func xlsxSheetAnnotations(s Host, o *ooxml, sheetPart, sheetName string, hiddenRows, hiddenCols int) ([]sdk.DocBlock, []string) {
 	var blocks []sdk.DocBlock
 	var warns []string
 
@@ -315,7 +315,7 @@ func xlsxParseDrawing(o *ooxml, part string) (texts []string, pics []string, err
 }
 
 // xlsxImageBlocks 内嵌图片 → image 块(+ DocAsset,复用预算;超预算只给占位并告警)。
-func xlsxImageBlocks(s *Service, o *ooxml, pics []string, warns *[]string) []sdk.DocBlock {
+func xlsxImageBlocks(s Host, o *ooxml, pics []string, warns *[]string) []sdk.DocBlock {
 	var blocks []sdk.DocBlock
 	var used int
 	var bytes int64
@@ -326,10 +326,10 @@ func xlsxImageBlocks(s *Service, o *ooxml, pics []string, warns *[]string) []sdk
 			size = int64(f.UncompressedSize64)
 		}
 		name := path.Base(p)
-		if used >= s.budget.MaxAssets || bytes+size > s.budget.MaxAssetsBytes {
+		if used >= s.Budget().MaxAssets || bytes+size > s.Budget().MaxAssetsBytes {
 			if !budgetWarned {
 				*warns = append(*warns, fmt.Sprintf("xlsx 内嵌图片超出预算(上限 %d 张 / %d 字节),其余图片只给占位",
-					s.budget.MaxAssets, s.budget.MaxAssetsBytes))
+					s.Budget().MaxAssets, s.Budget().MaxAssetsBytes))
 				budgetWarned = true
 			}
 			blocks = append(blocks, sdk.DocBlock{Kind: sdk.DocBlockImage, Text: name})
@@ -337,7 +337,7 @@ func xlsxImageBlocks(s *Service, o *ooxml, pics []string, warns *[]string) []sdk
 		}
 		mime := o.partType(p)
 		if !strings.HasPrefix(mime, "image/") {
-			mime = mimeOf(p, nil)
+			mime = MimeOf(p, nil)
 		}
 		used++
 		bytes += size

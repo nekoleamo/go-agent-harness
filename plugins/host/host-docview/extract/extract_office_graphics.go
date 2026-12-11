@@ -9,7 +9,7 @@
 //	   `dgm:dataModel` 内 `a:t` 文本 → note(图形版式不做)。
 //
 // 纪律:零第三方依赖;部件读取走 `o.reader` 预算;行列按 Budget 封顶并显式告警。
-package hostdocview
+package extract
 
 import (
 	"encoding/xml"
@@ -32,7 +32,7 @@ type chartSeries struct {
 // officeGraphicsBlocks 抽取图表数据与 SmartArt 文字。
 // relSource:关系表所属部件(如 word/document.xml / ppt/slides/slide1.xml);
 // chartPrefix/diagramPrefix:rels 缺失时的回退扫描前缀。
-func officeGraphicsBlocks(s *Service, o *ooxml, relSource, chartPrefix, diagramPrefix string) ([]sdk.DocBlock, []string) {
+func officeGraphicsBlocks(s Host, o *ooxml, relSource, chartPrefix, diagramPrefix string) ([]sdk.DocBlock, []string) {
 	var blocks []sdk.DocBlock
 	var warns []string
 
@@ -49,7 +49,7 @@ func officeGraphicsBlocks(s *Service, o *ooxml, relSource, chartPrefix, diagramP
 		if title != "" {
 			blocks = append(blocks, sdk.DocBlock{Kind: sdk.DocBlockNote, Text: "图表: " + title})
 		}
-		tbl, trunc := chartTable(s.budget, series)
+		tbl, trunc := chartTable(s.Budget(), series)
 		if len(tbl.Head) > 0 || len(tbl.Rows) > 0 {
 			blocks = append(blocks, tbl)
 		}

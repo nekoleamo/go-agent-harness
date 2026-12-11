@@ -24,7 +24,9 @@ import (
 
 	pdf "github.com/Detective-XH/gopdf"
 
+	"github.com/nekoleamo/go-agent-harness/plugins/host/host-docview/extract"
 	"github.com/nekoleamo/go-agent-harness/plugins/host/host-docview/pdfium"
+	"github.com/nekoleamo/go-agent-harness/plugins/host/host-docview/render"
 	"github.com/nekoleamo/go-agent-harness/sdk"
 )
 
@@ -103,11 +105,11 @@ type Options struct {
 	// PDFiumWASMURL 取件地址(空 = pdfium.DefaultWASMURL;仅在缓存未命中时使用)。
 	PDFiumWASMURL string
 	// Converter 注入的转换器(单测用;零值 = 按 ExternalConverters + Home 探测)。
-	Converter *converter
+	Converter *render.Converter
 }
 
 // extractor 一个格式抽取器。abs 已过 resolver 与源大小预算;fi 为已 stat 的元信息。
-type extractor func(ctx context.Context, s *Service, abs string, fi os.FileInfo, req sdk.DocRequest, format sdk.DocFormat) (*sdk.DocView, error)
+type extractor = extract.Func
 
 // assetRef 资产位置:zip part(docx/pptx 的 media)或同目录文件(markdown 图片)。
 // doc 为归属文档的 realpath(取回时校验,防跨文档串用资产 ID)。
@@ -129,8 +131,8 @@ type Service struct {
 
 	extractors map[sdk.DocFormat]extractor
 	pending    map[sdk.DocFormat]string // 未交付格式 → 计划切片(显式提示用)
-	conv       converter                // D6-2 外部转换器(默认关闭)
-	self       *selfRaster              // SELF-1 自包含光栅(默认关闭)
+	conv       render.Converter         // D6-2 外部转换器(默认关闭)
+	self       *render.SelfRaster       // SELF-1 自包含光栅(默认关闭)
 
 	assets map[string]assetRef
 	// assetsMu 保护 assets 与 previewDocs:Preview/Asset 由 web 每请求一 goroutine
@@ -162,19 +164,19 @@ func New(o Options) *Service {
 		assets: map[string]assetRef{},
 	}
 	s.extractors = map[sdk.DocFormat]extractor{
-		sdk.DocFormatMarkdown:    extractMarkdown,
-		sdk.DocFormatCSV:         extractTabular,
-		sdk.DocFormatNotebook:    extractNotebook,
-		sdk.DocFormatText:        extractTextOrCode,
-		sdk.DocFormatCode:        extractTextOrCode,
-		sdk.DocFormatBinary:      extractBinary,
-		sdk.DocFormatImage:       extractImage,
-		sdk.DocFormatPDF:         extractPDF,
-		sdk.DocFormatDOCX:        extractDOCX,
-		sdk.DocFormatXLSX:        extractXLSX,
-		sdk.DocFormatPPTX:        extractPPTX,
-		sdk.DocFormatHTML:        extractHTML,
-		sdk.DocFormatUnsupported: extractUnsupported,
+		sdk.DocFormatMarkdown:    extract.Markdown,
+		sdk.DocFormatCSV:         extract.Tabular,
+		sdk.DocFormatNotebook:    extract.Notebook,
+		sdk.DocFormatText:        extract.TextOrCode,
+		sdk.DocFormatCode:        extract.TextOrCode,
+		sdk.DocFormatBinary:      extract.Binary,
+		sdk.DocFormatImage:       extract.Image,
+		sdk.DocFormatPDF:         extract.PDF,
+		sdk.DocFormatDOCX:        extract.DOCX,
+		sdk.DocFormatXLSX:        extract.XLSX,
+		sdk.DocFormatPPTX:        extract.PPTX,
+		sdk.DocFormatHTML:        extract.HTML,
+		sdk.DocFormatUnsupported: extract.Unsupported,
 	}
 	// 全部格式已有抽取器(D6-4 收口后 pending 为空);留空表以承载未来切片。
 	s.pending = map[sdk.DocFormat]string{}
@@ -182,10 +184,10 @@ func New(o Options) *Service {
 	if o.Converter != nil {
 		s.conv = *o.Converter
 	} else {
-		s.conv = newConverter(o.ExternalConverters, o.Home)
+		s.conv = render.NewConverter(o.ExternalConverters, o.Home)
 	}
 	if o.ExternalRaster {
-		s.conv.rasterOn = true
+		s.conv.SetRasterOn(true)
 	}
 	// SELF-1:自包含光栅后端(懒加载 wasm/运行时;缓存目录与 RST-1 同一根)
 	path := o.PDFiumWASMPath
@@ -196,9 +198,9 @@ func New(o Options) *Service {
 	if url == "" {
 		url = os.Getenv("GAH_PDFIUM_WASM_URL")
 	}
-	s.self = &selfRaster{enabled: o.SelfContainedRaster || envBool("GAH_SELF_CONTAINED_RASTER"),
-		src:   pdfium.Source{Path: path, URL: url, Home: o.Home},
-		cache: filepath.Join(s.conv.cacheDir, "raster")}
+	s.self = render.NewSelfRaster(o.SelfContainedRaster || envBool("GAH_SELF_CONTAINED_RASTER"),
+		pdfium.Source{Path: path, URL: url, Home: o.Home},
+		filepath.Join(s.conv.CacheDir(), "raster"))
 	return s
 }
 
@@ -240,25 +242,25 @@ func (s *Service) applyData(data map[string]any) {
 	if v, ok := data["external_converters"]; ok {
 		switch b := v.(type) {
 		case bool:
-			s.conv.enabled = b
+			s.conv.SetEnabled(b)
 		case string:
-			s.conv.enabled = strings.EqualFold(strings.TrimSpace(b), "true")
+			s.conv.SetEnabled(strings.EqualFold(strings.TrimSpace(b), "true"))
 		}
 	}
 	// D6-1a/RST-1:外部光栅开关(默认关闭;data.external_raster=true 且本机有 pdftoppm 才可用)
 	if v, ok := data["external_raster"]; ok {
-		s.conv.rasterOn = truthy(v)
+		s.conv.SetRasterOn(truthy(v))
 	}
 	// SELF-1:自包含光栅开关与取件配置(默认关闭;pdftoppm 可用时优先)
 	if s.self != nil {
 		if v, ok := data["selfcontained_raster"]; ok {
-			s.self.enabled = truthy(v)
+			s.self.SetEnabled(truthy(v))
 		}
 		if v, ok := data["pdfium_wasm_path"].(string); ok && strings.TrimSpace(v) != "" {
-			s.self.src.Path = strings.TrimSpace(v)
+			s.self.SetSourcePath(strings.TrimSpace(v))
 		}
 		if v, ok := data["pdfium_wasm_url"].(string); ok && strings.TrimSpace(v) != "" {
-			s.self.src.URL = strings.TrimSpace(v)
+			s.self.SetSourceURL(strings.TrimSpace(v))
 		}
 	}
 }
@@ -290,8 +292,6 @@ func guardPanic(op string, errp *error) {
 		*errp = fmt.Errorf("文档%s内部错误(已拦截崩溃,请上报):%v", op, p)
 	}
 }
-
-func (s *Service) Budget() Budget { return s.budget }
 
 // Resolver 返回路径解析器(UI 层文件树复用同一策略)。
 func (s *Service) Resolver() *Resolver { return s.res }
@@ -417,7 +417,7 @@ func (s *Service) Text(ctx context.Context, req sdk.DocRequest) (*sdk.DocText, e
 	if err != nil {
 		return nil, err
 	}
-	return renderDocText(v, req, s.budget), nil
+	return render.DocText(v, req, s.budget), nil
 }
 
 // Asset 取回内嵌资产(D0 无抽取器产出;D2/D3 起生效)。
@@ -451,7 +451,7 @@ func (s *Service) Raster(ctx context.Context, req sdk.DocRequest, page, dpi int)
 		return nil, fmt.Errorf("%w: 仅支持 PDF 光栅(当前 %s);旧 Office 可先用 external_converters 转 PDF",
 			sdk.ErrDocUnsupported, format)
 	}
-	if !s.conv.rasterUsable() && !s.self.usable() {
+	if !s.conv.RasterUsable() && !s.self.Usable() {
 		return nil, fmt.Errorf("%w: 光栅未启用(需 data.external_raster=true 且本机安装 poppler pdftoppm,或 data.selfcontained_raster=true 使用内置 pdfium.wasm)",
 			sdk.ErrDocUnsupported)
 	}
@@ -466,18 +466,18 @@ func (s *Service) Raster(ctx context.Context, req sdk.DocRequest, page, dpi int)
 			return nil, fmt.Errorf("%w: 页码越界(共 %d 页)", sdk.ErrDocNotFound, total)
 		}
 	}
-	d := clampDPI(dpi)
+	d := render.ClampDPI(dpi)
 	var pngPath, warn string
-	if s.conv.rasterUsable() {
-		pngPath, err = s.conv.rasterPDF(ctx, abs, fi.Size(), fi.ModTime().UnixNano(), page, d)
+	if s.conv.RasterUsable() {
+		pngPath, err = s.conv.RasterPDF(ctx, abs, fi.Size(), fi.ModTime().UnixNano(), page, d)
 	} else {
-		pngPath, warn, err = s.self.renderPDF(ctx, abs, fi.Size(), fi.ModTime().UnixNano(), page, d)
+		pngPath, warn, err = s.self.RenderPDF(ctx, abs, fi.Size(), fi.ModTime().UnixNano(), page, d)
 		if err != nil && !strings.Contains(err.Error(), "过大") {
 			// 外部后端不可用时如实说清「为何不可用 + 内置兜底为何失败」:只报 pdfium
 			// 取件/渲染的原始错误(如 context deadline exceeded)会被误读成纯网络问题。
 			// 理由是两条,不能一句「缺 poppler」盖全:开关关掉时 poppler 可能就在机器上。
 			reason := "外部光栅未启用(data.external_raster=false)"
-			if s.conv.rasterOn {
+			if s.conv.RasterOn() {
 				reason = "本机未检测到 poppler pdftoppm(外部光栅不可用)"
 			}
 			err = fmt.Errorf("%s,内置 pdfium.wasm 兜底也失败: %v(可安装 poppler pdftoppm 并启用 data.external_raster,或用 data.pdfium_wasm_path 指定本地 wasm 离线部署)", reason, err)
@@ -596,15 +596,13 @@ func (s *Service) pendingView(req sdk.DocRequest, abs string, fi os.FileInfo, fo
 	return v
 }
 
-func timeUnix(ns int64) time.Time { return time.Unix(0, ns) }
-
 // FormatByName 纯名字判定(不触碰文件系统;供 doc_list/UI 行尾按钮等做候选标注)。
 func FormatByName(name string) (sdk.DocFormat, bool) { return formatByExt(name) }
 
 // PreviewableExts 可预览扩展名(升序,UI 白名单与文档用)。
 func PreviewableExts() []string {
-	out := make([]string, 0, len(extFormats))
-	for e := range extFormats {
+	out := make([]string, 0, len(extract.ExtFormats))
+	for e := range extract.ExtFormats {
 		out = append(out, e)
 	}
 	sort.Strings(out)

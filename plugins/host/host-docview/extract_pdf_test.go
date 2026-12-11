@@ -13,6 +13,7 @@ import (
 
 	pdf "github.com/Detective-XH/gopdf"
 
+	"github.com/nekoleamo/go-agent-harness/plugins/host/host-docview/extract"
 	"github.com/nekoleamo/go-agent-harness/sdk"
 )
 
@@ -184,7 +185,7 @@ func TestClassifyPDFKind(t *testing.T) {
 	}
 	for _, c := range cases {
 		ds := pdfDocSummary(c.text, c.image, c.empty, c.degraded, c.total)
-		if got := classifyPDFKind(ds); got != c.want {
+		if got := extract.ClassifyPDFKind(ds); got != c.want {
 			t.Fatalf("classify(text=%d,image=%d,empty=%d,deg=%d,total=%d) = %q, want %q",
 				c.text, c.image, c.empty, c.degraded, c.total, got, c.want)
 		}
@@ -427,7 +428,7 @@ func TestExtractPDFEncryptedNoPassword(t *testing.T) {
 	if err := os.WriteFile(p, enc, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv(pdfPasswordEnv, "")
+	t.Setenv(extract.PDFPasswordEnv, "")
 	_, err := s.Preview(context.Background(), sdk.DocRequest{Path: p})
 	if err == nil {
 		t.Skip("夹具未构成有效加密 PDF(容错读取成功)")

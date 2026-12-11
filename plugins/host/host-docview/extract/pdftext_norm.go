@@ -7,7 +7,7 @@
 // 修法:只对 **CJK 部首补充(U+2E80–U+2EFF)与康熙部首(U+2F00–U+2FDF)** 做单字符 NFKC
 // (这两个区段的兼容分解就是统一表意文字);**不做全局 NFKC** —— 中文文档的全角标点
 // (，；：（）U+FF01–U+FF5E)在 NFKC 下会被改成 ASCII,属不可接受的副作用。
-package hostdocview
+package extract
 
 import (
 	"strings"

@@ -12,7 +12,7 @@
 //   - 内嵌图:只给元数据(`Page.Images()` 不解码;真图由浏览器查看器呈现);
 //   - 加密:`NewReaderEncrypted` + 口令回调(缺口令 → 结构化「需要口令」);
 //   - 警告:`Reader.Warnings()` 透传(上限 50 条)。
-package hostdocview
+package extract
 
 import (
 	"context"
@@ -35,11 +35,11 @@ const pdfWarnCap = 50
 // pdfImageNoteCap 单页图片元数据提示上限。
 const pdfImageNoteCap = 8
 
-// pdfPasswordEnv PDF 口令环境变量(加密文档;不写盘不入日志)。
-const pdfPasswordEnv = "GAH_PDF_PASSWORD"
+// PDFPasswordEnv PDF 口令环境变量(加密文档;不写盘不入日志)。
+const PDFPasswordEnv = "GAH_PDF_PASSWORD"
 
 // extractPDF PDF:页事实 + 逐页文本块/表格/图片元数据(Warnings 全透传)。
-func extractPDF(ctx context.Context, s *Service, abs string, fi os.FileInfo, req sdk.DocRequest, format sdk.DocFormat) (*sdk.DocView, error) {
+func PDF(ctx context.Context, s Host, abs string, fi os.FileInfo, req sdk.DocRequest, format sdk.DocFormat) (*sdk.DocView, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -49,18 +49,18 @@ func extractPDF(ctx context.Context, s *Service, abs string, fi os.FileInfo, req
 	}
 	defer f.Close()
 
-	r, err := openPDF(f, fi.Size())
+	r, err := OpenPDF(f, fi.Size())
 	if err != nil {
 		msg := strings.ToLower(err.Error())
 		if strings.Contains(msg, "encrypt") || strings.Contains(msg, "password") || strings.Contains(msg, "decrypt") {
 			return nil, fmt.Errorf("%w: PDF 已加密,需口令(经 %s 提供,或先用本地查看器另存为无加密副本): %v",
-				sdk.ErrDocUnsupported, pdfPasswordEnv, err)
+				sdk.ErrDocUnsupported, PDFPasswordEnv, err)
 		}
 		return nil, fmt.Errorf("%w: 打开 PDF 失败: %v", sdk.ErrDocParse, err)
 	}
 	_ = s
 
-	v := baseView(req, abs, fi.Size(), fi.ModTime().UnixNano(), format)
+	v := BaseView(req, abs, fi.Size(), fi.ModTime().UnixNano(), format)
 	info := r.Info()
 	v.Title = strings.TrimSpace(info.Title())
 	v.Author = strings.TrimSpace(info.Author())
@@ -71,7 +71,7 @@ func extractPDF(ctx context.Context, s *Service, abs string, fi os.FileInfo, req
 	pageKind := map[int]string{}
 	if v.Pages <= pdfFactsMaxPages {
 		ds := r.DocumentSummary()
-		v.Kind = classifyPDFKind(ds)
+		v.Kind = ClassifyPDFKind(ds)
 		for _, p := range ds.Pages {
 			pageKind[p.Page] = string(p.Signal)
 			if p.Signal == pdf.SignalImageOnly {
@@ -109,7 +109,7 @@ func extractPDF(ctx context.Context, s *Service, abs string, fi os.FileInfo, req
 			stopped = true
 			break
 		}
-		if len(v.Blocks) >= s.budget.MaxBlocks {
+		if len(v.Blocks) >= s.Budget().MaxBlocks {
 			stopped = true
 			break
 		}
@@ -133,17 +133,17 @@ func extractPDF(ctx context.Context, s *Service, abs string, fi os.FileInfo, req
 			blk := sdk.DocBlock{Kind: sdk.DocBlockTable, Page: pn}
 			lowConf := t.Confidence != pdf.TableConfidenceHigh
 			rows := t.Cells
-			if len(rows) > s.budget.MaxTableRows {
-				rows = rows[:s.budget.MaxTableRows]
-				v.Truncated = append(v.Truncated, fmt.Sprintf("p%d rows:%d/%d", pn, s.budget.MaxTableRows, len(t.Cells)))
+			if len(rows) > s.Budget().MaxTableRows {
+				rows = rows[:s.Budget().MaxTableRows]
+				v.Truncated = append(v.Truncated, fmt.Sprintf("p%d rows:%d/%d", pn, s.Budget().MaxTableRows, len(t.Cells)))
 			}
 			for _, row := range rows {
 				cells := make([]sdk.DocCell, 0, len(row))
 				for i, c := range row {
-					if i >= s.budget.MaxTableCols {
+					if i >= s.Budget().MaxTableCols {
 						break
 					}
-					txt := normalizeCJKRadicals(truncCell(c, s.budget.MaxCellChars))
+					txt := normalizeCJKRadicals(truncCell(c, s.Budget().MaxCellChars))
 					tblByCell[strings.TrimSpace(txt)] = true
 					cells = append(cells, sdk.DocCell{Text: txt, Numeric: isNumeric(txt)})
 				}
@@ -192,7 +192,7 @@ func extractPDF(ctx context.Context, s *Service, abs string, fi os.FileInfo, req
 					blk.Level = 2 // 无版式语义时不猜级别(避免假 h1)
 				}
 				v.Blocks = append(v.Blocks, blk)
-				if len(v.Blocks) >= s.budget.MaxBlocks {
+				if len(v.Blocks) >= s.Budget().MaxBlocks {
 					stopped = true
 					break
 				}
@@ -219,9 +219,9 @@ func extractPDF(ctx context.Context, s *Service, abs string, fi os.FileInfo, req
 			v.Blocks = append(v.Blocks, sdk.DocBlock{Kind: sdk.DocBlockNote, Page: pn, Text: sb.String()})
 		}
 	}
-	if stopped && len(v.Blocks) >= s.budget.MaxBlocks {
-		v.Truncated = append(v.Truncated, fmt.Sprintf("blocks:%d", s.budget.MaxBlocks))
-		v.Warnings = append(v.Warnings, fmt.Sprintf("PDF 内容块超出预算 %d,后续页未解析(可用 --page 指定起始页)", s.budget.MaxBlocks))
+	if stopped && len(v.Blocks) >= s.Budget().MaxBlocks {
+		v.Truncated = append(v.Truncated, fmt.Sprintf("blocks:%d", s.Budget().MaxBlocks))
+		v.Warnings = append(v.Warnings, fmt.Sprintf("PDF 内容块超出预算 %d,后续页未解析(可用 --page 指定起始页)", s.Budget().MaxBlocks))
 	}
 
 	// —— gopdf 抽取警告透传(上限 50 条)——
@@ -246,13 +246,13 @@ func extractPDF(ctx context.Context, s *Service, abs string, fi os.FileInfo, req
 }
 
 // openPDF 打开 PDF(加密文档支持口令回调:env 取口令,缺失则报错)。
-func openPDF(f *os.File, size int64) (*pdf.Reader, error) {
+func OpenPDF(f *os.File, size int64) (*pdf.Reader, error) {
 	r, err := pdf.NewReader(f, size)
 	if err == nil {
 		return r, nil
 	}
 	// 加密路径:尝试 env 口令(不落盘、不入日志)
-	pw := os.Getenv(pdfPasswordEnv)
+	pw := os.Getenv(PDFPasswordEnv)
 	if pw == "" {
 		return nil, err
 	}
@@ -288,14 +288,14 @@ func requestedPages(req sdk.DocRequest, total int) []int {
 }
 
 // appendTextBlock 整页纯文本兜底(按空行分段)。
-func appendTextBlock(blocks []sdk.DocBlock, s *Service, page int, text string, tblByCell map[string]bool) []sdk.DocBlock {
+func appendTextBlock(blocks []sdk.DocBlock, s Host, page int, text string, tblByCell map[string]bool) []sdk.DocBlock {
 	for _, para := range strings.Split(normalizeNewlines(text), "\n\n") {
 		p := strings.TrimSpace(para)
 		if p == "" || tblByCell[p] {
 			continue
 		}
 		blocks = append(blocks, sdk.DocBlock{Kind: sdk.DocBlockParagraph, Page: page, Text: normalizeCJKRadicals(p)})
-		if len(blocks) >= s.budget.MaxBlocks {
+		if len(blocks) >= s.Budget().MaxBlocks {
 			break
 		}
 	}
@@ -341,7 +341,7 @@ func looksLikeHeading(b pdf.Block, domSize float64) bool {
 }
 
 // classifyPDFKind 页事实 → 文档类型(text|scanned|empty|mixed)。
-func classifyPDFKind(ds pdf.DocumentSummary) string {
+func ClassifyPDFKind(ds pdf.DocumentSummary) string {
 	n := len(ds.Pages)
 	switch {
 	case ds.TotalPages == 0 || n == 0:

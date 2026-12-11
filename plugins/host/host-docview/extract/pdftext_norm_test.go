@@ -1,5 +1,5 @@
 // PDF 文本码位修正单测(依据 E-D 真实语料发现的 CUPS PDF 实例)。
-package hostdocview
+package extract
 
 import (
 	"strings"

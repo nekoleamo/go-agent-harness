@@ -6,7 +6,7 @@
 //   - 产物落 `$GAH_HOME/cache/doc/raster/`(与 RST-1 同一目录/命名,同源同页同 dpi 复用);
 //   - `invoke_*`(Emscripten JS trampoline,wazero 无法忠实实现)计数 > 0 时**显式告警**
 //     (实测毒化返回值逐像素相同,但不可证明对所有文档安全)。
-package hostdocview
+package render
 
 import (
 	"bytes"
@@ -24,7 +24,11 @@ import (
 )
 
 // selfRaster 自包含光栅后端(懒加载 wasm 与运行时)。
-type selfRaster struct {
+// SelfRaster 自包含光栅(内置 pdfium)。
+//
+// 构造走 NewSelfRaster:字段不导出(开关与取件配置只能经构造器/Set* 改,
+// 免得调用方随手改一半留下"半开的"光栅)。
+type SelfRaster struct {
 	enabled bool
 	src     pdfium.Source
 	cache   string // 光栅产物目录($GAH_HOME/cache/doc/raster)
@@ -34,10 +38,10 @@ type selfRaster struct {
 }
 
 // usable 是否启用。
-func (s *selfRaster) usable() bool { return s != nil && s.enabled }
+func (s *SelfRaster) Usable() bool { return s != nil && s.enabled }
 
 // renderer 懒加载(编译 + 实例化 + 库初始化;wasm 取件含下载)。
-func (s *selfRaster) renderer(ctx context.Context) (*pdfium.Renderer, error) {
+func (s *SelfRaster) renderer(ctx context.Context) (*pdfium.Renderer, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.r != nil {
@@ -56,7 +60,7 @@ func (s *selfRaster) renderer(ctx context.Context) (*pdfium.Renderer, error) {
 }
 
 // close 释放运行时(best-effort;插件卸载路径)。
-func (s *selfRaster) close() {
+func (s *SelfRaster) Close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.r != nil {
@@ -67,7 +71,7 @@ func (s *selfRaster) close() {
 
 // renderPDF 自包含光栅化:PDF 指定页 → PNG 落缓存;返回 (pngPath, 告警文本, err)。
 // 缓存命中直接返回(不重复渲染);产物超 RST-1 上限 → 报错。
-func (s *selfRaster) renderPDF(ctx context.Context, abs string, fileSize, modUnix int64, page, dpi int) (string, string, error) {
+func (s *SelfRaster) RenderPDF(ctx context.Context, abs string, fileSize, modUnix int64, page, dpi int) (string, string, error) {
 	dir := s.cache
 	if dir == "" {
 		return "", "", fmt.Errorf("自包含光栅缓存目录未初始化")
@@ -75,7 +79,7 @@ func (s *selfRaster) renderPDF(ctx context.Context, abs string, fileSize, modUni
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", "", fmt.Errorf("创建光栅缓存目录失败: %w", err)
 	}
-	out := filepath.Join(dir, rasterCacheName(abs, fileSize, modUnix, page, dpi))
+	out := filepath.Join(dir, RasterCacheName(abs, fileSize, modUnix, page, dpi))
 	if fi, err := os.Stat(out); err == nil && fi.Size() > 0 {
 		return out, "", nil // 缓存命中(同源同页同 dpi)
 	}
@@ -96,8 +100,8 @@ func (s *selfRaster) renderPDF(ctx context.Context, abs string, fileSize, modUni
 	if err := png.Encode(&buf, img.(*image.RGBA)); err != nil {
 		return "", "", fmt.Errorf("PNG 编码失败: %w", err)
 	}
-	if buf.Len() > rasterMaxBytes {
-		return "", "", fmt.Errorf("光栅产物过大(%d 字节 > %d;可降 dpi 或改页)", buf.Len(), int64(rasterMaxBytes))
+	if buf.Len() > RasterMaxBytes {
+		return "", "", fmt.Errorf("光栅产物过大(%d 字节 > %d;可降 dpi 或改页)", buf.Len(), int64(RasterMaxBytes))
 	}
 	warn := ""
 	if after := r.InvokeCalls(); after > before {
@@ -112,4 +116,30 @@ func (s *selfRaster) renderPDF(ctx context.Context, abs string, fileSize, modUni
 		return "", "", fmt.Errorf("光栅产物落盘失败: %w", err)
 	}
 	return out, warn, nil
+}
+
+// NewSelfRaster 构造自包含光栅(enabled 默认取传入值,可由 data 覆盖)。
+func NewSelfRaster(enabled bool, src pdfium.Source, cache string) *SelfRaster {
+	return &SelfRaster{enabled: enabled, src: src, cache: cache}
+}
+
+// SetEnabled 开关自包含光栅。
+func (s *SelfRaster) SetEnabled(on bool) {
+	if s != nil {
+		s.enabled = on
+	}
+}
+
+// SetSourceURL 覆盖 pdfium.wasm 取件地址(空 = 用默认 URL)。
+func (s *SelfRaster) SetSourceURL(u string) {
+	if s != nil {
+		s.src.URL = u
+	}
+}
+
+// SetSourcePath 覆盖 pdfium.wasm 路径(空 = 用默认取件)。
+func (s *SelfRaster) SetSourcePath(path string) {
+	if s != nil {
+		s.src.Path = path
+	}
 }

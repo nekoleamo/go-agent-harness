@@ -5,7 +5,7 @@
 //   - 图片:相对路径且在工作区内 → DocAsset(经 asset 端点);http(s) 远程图**不自动加载**(防回连隐私泄漏),
 //     渲染为占位 + 显式警告;data: 内联图不解析;
 //   - 链接仅保留 http(s) 与相对路径,其余丢弃并记警告。
-package hostdocview
+package extract
 
 import (
 	"context"
@@ -41,22 +41,23 @@ type mdImage struct {
 
 // mdCtx 一次抽取的遍历上下文。
 type mdCtx struct {
-	s      *Service
+	// Blocks/Warns 供宿主取结果(同包内仍用小写访问)。
+	s      Host
 	abs    string
 	src    []byte
 	req    sdk.DocRequest
-	blocks []sdk.DocBlock
-	warns  []string
+	Blocks []sdk.DocBlock
+	Warns  []string
 	seen   map[string]bool
 	nAsset int
 	bytes  int64
 }
 
 // extractMarkdown markdown → 块模型(+ 内嵌/同目录图片资产)。
-func extractMarkdown(_ context.Context, s *Service, abs string, fi os.FileInfo, req sdk.DocRequest, format sdk.DocFormat) (*sdk.DocView, error) {
+func Markdown(_ context.Context, s Host, abs string, fi os.FileInfo, req sdk.DocRequest, format sdk.DocFormat) (*sdk.DocView, error) {
 	max := req.MaxBytes
 	if max <= 0 {
-		max = s.budget.MaxPreviewBytes
+		max = s.Budget().MaxPreviewBytes
 	}
 	f, err := os.Open(abs)
 	if err != nil {
@@ -68,13 +69,13 @@ func extractMarkdown(_ context.Context, s *Service, abs string, fi os.FileInfo, 
 		return nil, fmt.Errorf("%w: %v", sdk.ErrDocParse, err)
 	}
 	if truncated {
-		data = trimPartialRune(data)
+		data = TrimPartialRune(data)
 	}
 
-	v := baseView(req, abs, fi.Size(), fi.ModTime().UnixNano(), format)
-	m := mdWalk(s, abs, data, req)
-	v.Blocks = m.blocks
-	v.Warnings = append(v.Warnings, m.warns...)
+	v := BaseView(req, abs, fi.Size(), fi.ModTime().UnixNano(), format)
+	m := MarkdownWalk(s, abs, data, req)
+	v.Blocks = m.Blocks
+	v.Warnings = append(v.Warnings, m.Warns...)
 	if truncated {
 		v.Truncated = append(v.Truncated, fmt.Sprintf("bytes:%d/%d", max, fi.Size()))
 		v.Warnings = append(v.Warnings, "markdown 源超出预览字节预算,已截断解析")
@@ -83,31 +84,13 @@ func extractMarkdown(_ context.Context, s *Service, abs string, fi os.FileInfo, 
 }
 
 // mdWalk 解析 markdown 源为块序列(abs 为空 = 无文档上下文,图片不做资产解析)。
-func mdWalk(s *Service, abs string, src []byte, req sdk.DocRequest) *mdCtx {
+func MarkdownWalk(s Host, abs string, src []byte, req sdk.DocRequest) *mdCtx {
 	m := &mdCtx{s: s, abs: abs, src: src, req: req, seen: map[string]bool{}}
 	doc := mdParser.Parser().Parse(text.NewReader(src))
 	for c := doc.FirstChild(); c != nil; c = c.NextSibling() {
 		m.appendBlock(c, 0)
 	}
 	return m
-}
-
-// Render 把 markdown 文本直接转为块模型(会话流 md 渲染;不触碰文件系统)。
-func (s *Service) Render(_ context.Context, text string, maxBlocks int) (*sdk.DocView, error) {
-	raw := []byte(text)
-	if int64(len(raw)) > s.budget.MaxPreviewBytes {
-		raw = trimPartialRune(raw[:s.budget.MaxPreviewBytes])
-	}
-	m := mdWalk(s, "", raw, sdk.DocRequest{})
-	if maxBlocks <= 0 {
-		maxBlocks = s.budget.MaxBlocks
-	}
-	v := &sdk.DocView{Format: sdk.DocFormatMarkdown, Blocks: m.blocks, Warnings: m.warns}
-	if len(v.Blocks) > maxBlocks {
-		v.Truncated = append(v.Truncated, fmt.Sprintf("blocks:%d/%d", maxBlocks, len(m.blocks)))
-		v.Blocks = v.Blocks[:maxBlocks]
-	}
-	return v, nil
 }
 
 // appendBlock 顶层/嵌套块分派。
@@ -120,27 +103,27 @@ func (m *mdCtx) appendBlock(n ast.Node, depth int) {
 		blk := sdk.DocBlock{Kind: sdk.DocBlockParagraph}
 		m.fillRuns(n, blk, depth)
 	case *ast.Blockquote:
-		m.blocks = append(m.blocks, sdk.DocBlock{Kind: sdk.DocBlockQuote, Text: normalizeNewlines(nodeText(n, m.src))})
+		m.Blocks = append(m.Blocks, sdk.DocBlock{Kind: sdk.DocBlockQuote, Text: normalizeNewlines(nodeText(n, m.src))})
 	case *ast.List:
 		for item := t.FirstChild(); item != nil; item = item.NextSibling() {
 			m.appendListItem(item, depth)
 		}
 	case *ast.FencedCodeBlock:
 		lang := strings.TrimSpace(string(t.Language(m.src)))
-		m.blocks = append(m.blocks, sdk.DocBlock{Kind: sdk.DocBlockCode, Lang: lang, Text: blockLines(t, m.src)})
+		m.Blocks = append(m.Blocks, sdk.DocBlock{Kind: sdk.DocBlockCode, Lang: lang, Text: blockLines(t, m.src)})
 	case *ast.CodeBlock:
-		m.blocks = append(m.blocks, sdk.DocBlock{Kind: sdk.DocBlockCode, Text: blockLines(t, m.src)})
+		m.Blocks = append(m.Blocks, sdk.DocBlock{Kind: sdk.DocBlockCode, Text: blockLines(t, m.src)})
 	case *ast.ThematicBreak:
-		m.blocks = append(m.blocks, sdk.DocBlock{Kind: sdk.DocBlockDivider})
+		m.Blocks = append(m.Blocks, sdk.DocBlock{Kind: sdk.DocBlockDivider})
 	case *ast.HTMLBlock:
 		m.warnOnce(warnKeyInlineHTML, "markdown 含原始 HTML,已按纯文本处理(渲染层无 HTML 通道)")
-		m.blocks = append(m.blocks, sdk.DocBlock{Kind: sdk.DocBlockCode, Lang: "html", Text: blockLines(t, m.src)})
+		m.Blocks = append(m.Blocks, sdk.DocBlock{Kind: sdk.DocBlockCode, Lang: "html", Text: blockLines(t, m.src)})
 	case *east.Table:
 		m.appendTable(t)
 	default:
 		// 未识别的块:退化为纯文本段落(不丢内容)
 		if txt := strings.TrimSpace(nodeText(n, m.src)); txt != "" {
-			m.blocks = append(m.blocks, sdk.DocBlock{Kind: sdk.DocBlockParagraph, Text: normalizeNewlines(txt)})
+			m.Blocks = append(m.Blocks, sdk.DocBlock{Kind: sdk.DocBlockParagraph, Text: normalizeNewlines(txt)})
 		}
 	}
 }
@@ -156,7 +139,7 @@ func (m *mdCtx) appendListItem(item ast.Node, depth int) {
 			m.appendBlock(c, depth+1)
 		default:
 			if txt := strings.TrimSpace(nodeText(c, m.src)); txt != "" {
-				m.blocks = append(m.blocks, sdk.DocBlock{Kind: sdk.DocBlockList, Level: depth, Text: normalizeNewlines(txt)})
+				m.Blocks = append(m.Blocks, sdk.DocBlock{Kind: sdk.DocBlockList, Level: depth, Text: normalizeNewlines(txt)})
 			}
 		}
 	}
@@ -183,7 +166,7 @@ func (m *mdCtx) fillRuns(n ast.Node, blk sdk.DocBlock, _ int) {
 		sb.WriteString(r.Text)
 	}
 	blk.Text = normalizeNewlines(strings.TrimRight(sb.String(), "\n"))
-	m.blocks = append(m.blocks, blk)
+	m.Blocks = append(m.Blocks, blk)
 	for _, img := range imgs {
 		m.appendImage(img)
 	}
@@ -260,17 +243,17 @@ func (m *mdCtx) appendImage(img mdImage) {
 	lower := strings.ToLower(dest)
 	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
 		m.warnOnce(warnKeyRemoteImg, "远程图片不自动加载(防回连隐私泄漏),已渲染为占位")
-		m.blocks = append(m.blocks, sdk.DocBlock{Kind: sdk.DocBlockImage, Text: img.alt, Meta: map[string]string{"remote": dest}})
+		m.Blocks = append(m.Blocks, sdk.DocBlock{Kind: sdk.DocBlockImage, Text: img.alt, Meta: map[string]string{"remote": dest}})
 		return
 	}
 	if strings.HasPrefix(lower, "data:") {
 		m.warnOnce("md-dataimg", "内联 data: 图片已忽略")
-		m.blocks = append(m.blocks, sdk.DocBlock{Kind: sdk.DocBlockImage, Text: img.alt})
+		m.Blocks = append(m.Blocks, sdk.DocBlock{Kind: sdk.DocBlockImage, Text: img.alt})
 		return
 	}
 	if m.abs == "" {
 		// 无文档上下文(会话流文本渲染):只给占位,不做文件解析
-		m.blocks = append(m.blocks, sdk.DocBlock{Kind: sdk.DocBlockImage, Text: img.alt, Meta: map[string]string{"unresolved": img.dest}})
+		m.Blocks = append(m.Blocks, sdk.DocBlock{Kind: sdk.DocBlockImage, Text: img.alt, Meta: map[string]string{"unresolved": img.dest}})
 		return
 	}
 	// 去 query/fragment,按文档目录解析相对路径(仅工作区内且存在的图)
@@ -279,37 +262,37 @@ func (m *mdCtx) appendImage(img mdImage) {
 		rel = rel[:i]
 	}
 	if rel == "" {
-		m.blocks = append(m.blocks, sdk.DocBlock{Kind: sdk.DocBlockImage, Text: img.alt})
+		m.Blocks = append(m.Blocks, sdk.DocBlock{Kind: sdk.DocBlockImage, Text: img.alt})
 		return
 	}
 	target := rel
 	if !filepath.IsAbs(rel) {
 		target = filepath.Join(filepath.Dir(m.abs), filepath.FromSlash(rel))
 	}
-	resolved, err := m.s.res.Resolve(target, m.req.Strict)
+	resolved, err := m.s.ResolvePath(target, m.req.Strict)
 	if err != nil {
 		m.warnOnce("md-img-miss:"+rel, "图片不在可见范围或不存在,未加载:"+rel)
-		m.blocks = append(m.blocks, sdk.DocBlock{Kind: sdk.DocBlockImage, Text: img.alt, Meta: map[string]string{"unresolved": rel}})
+		m.Blocks = append(m.Blocks, sdk.DocBlock{Kind: sdk.DocBlockImage, Text: img.alt, Meta: map[string]string{"unresolved": rel}})
 		return
 	}
 	fi, err := os.Stat(resolved)
 	if err != nil || fi.IsDir() {
-		m.blocks = append(m.blocks, sdk.DocBlock{Kind: sdk.DocBlockImage, Text: img.alt, Meta: map[string]string{"unresolved": rel}})
+		m.Blocks = append(m.Blocks, sdk.DocBlock{Kind: sdk.DocBlockImage, Text: img.alt, Meta: map[string]string{"unresolved": rel}})
 		return
 	}
-	if m.nAsset >= m.s.budget.MaxAssets || m.bytes+fi.Size() > m.s.budget.MaxAssetsBytes {
-		m.warnOnce("md-img-budget", fmt.Sprintf("图片数量/体积超出预算(上限 %d 张 / %d 字节),其余图片只给占位", m.s.budget.MaxAssets, m.s.budget.MaxAssetsBytes))
-		m.blocks = append(m.blocks, sdk.DocBlock{Kind: sdk.DocBlockImage, Text: img.alt, Meta: map[string]string{"unresolved": rel}})
+	if m.nAsset >= m.s.Budget().MaxAssets || m.bytes+fi.Size() > m.s.Budget().MaxAssetsBytes {
+		m.warnOnce("md-img-budget", fmt.Sprintf("图片数量/体积超出预算(上限 %d 张 / %d 字节),其余图片只给占位", m.s.Budget().MaxAssets, m.s.Budget().MaxAssetsBytes))
+		m.Blocks = append(m.Blocks, sdk.DocBlock{Kind: sdk.DocBlockImage, Text: img.alt, Meta: map[string]string{"unresolved": rel}})
 		return
 	}
 	m.nAsset++
 	m.bytes += fi.Size()
-	mime := mimeOf(resolved, nil)
+	mime := MimeOf(resolved, nil)
 	asset := &sdk.DocAsset{ID: m.s.RegisterFileAsset(m.abs, resolved, mime), Mime: mime, Name: path.Base(filepath.ToSlash(rel)), Bytes: fi.Size()}
 	if w, h := imageDims(resolved); w > 0 {
 		asset.W, asset.H = w, h
 	}
-	m.blocks = append(m.blocks, sdk.DocBlock{Kind: sdk.DocBlockImage, Text: img.alt, Asset: asset})
+	m.Blocks = append(m.Blocks, sdk.DocBlock{Kind: sdk.DocBlockImage, Text: img.alt, Asset: asset})
 }
 
 // appendTable GFM 表格 → table 块(表头 + 数据行 + 对齐)。
@@ -341,11 +324,11 @@ func (m *mdCtx) appendTable(t *east.Table) {
 		return
 	}
 	// 行/列预算
-	if len(blk.Rows) > m.s.budget.MaxTableRows {
-		blk.Rows = blk.Rows[:m.s.budget.MaxTableRows]
-		m.warnOnce("md-table-rows", fmt.Sprintf("表格行超出预算(>%d 行),已截断", m.s.budget.MaxTableRows))
+	if len(blk.Rows) > m.s.Budget().MaxTableRows {
+		blk.Rows = blk.Rows[:m.s.Budget().MaxTableRows]
+		m.warnOnce("md-table-rows", fmt.Sprintf("表格行超出预算(>%d 行),已截断", m.s.Budget().MaxTableRows))
 	}
-	m.blocks = append(m.blocks, blk)
+	m.Blocks = append(m.Blocks, blk)
 }
 
 func cellsOf(n ast.Node) []*east.TableCell {
@@ -437,5 +420,5 @@ func (m *mdCtx) warnOnce(key, msg string) {
 		return
 	}
 	m.seen[key] = true
-	m.warns = append(m.warns, msg)
+	m.Warns = append(m.Warns, msg)
 }

@@ -7,7 +7,7 @@
 // 对账场景下这两种"看起来对、差一分钱"的错最贵 —— 所以数值一律**按十进制字符串保真渲染**:
 // 用 math/big.Rat 精确承载(不引第三方 decimal,便携红线),渲染时只做两件事:去尾零、
 // 把科学计数展开成普通十进制。绝不四舍五入、绝不经 float64(日期序列号除外,见下)。
-package hostdocview
+package extract
 
 import (
 	"math/big"

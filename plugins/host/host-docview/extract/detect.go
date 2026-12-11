@@ -1,7 +1,7 @@
 // 格式探测:只按扩展名判定(对齐 DOC_PREVIEW_PLAN §5.1)——
 // CSV 无签名、Office 是 zip 容器、markdown 无魔数,嗅探只会引入不确定性。
 // 仅两种兜底:扩展名未知时读前 512 字节判 %PDF- 魔数,再不行按 UTF-8 合法性分 text/binary。
-package hostdocview
+package extract
 
 import (
 	"bytes"
@@ -13,8 +13,9 @@ import (
 	"github.com/nekoleamo/go-agent-harness/sdk"
 )
 
-// extFormats 扩展名 → 格式(小写,不含点)。
-var extFormats = map[string]sdk.DocFormat{
+// ExtFormats 扩展名 → 格式(小写,不含点)。
+// ExtFormats 扩展名 → 格式表(可预览扩展名白名单的事实源)。
+var ExtFormats = map[string]sdk.DocFormat{
 	// markdown
 	"md": sdk.DocFormatMarkdown, "markdown": sdk.DocFormatMarkdown, "mdown": sdk.DocFormatMarkdown,
 	"mkd": sdk.DocFormatMarkdown, "mdx": sdk.DocFormatMarkdown,
@@ -77,7 +78,7 @@ var unsupportedExts = map[string]bool{
 }
 
 // formatByExt 扩展名映射;ok=false 表示无映射(需兜底探测)。
-func formatByExt(name string) (sdk.DocFormat, bool) {
+func FormatByExt(name string) (sdk.DocFormat, bool) {
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))
 	if ext == "" {
 		return "", false
@@ -85,7 +86,7 @@ func formatByExt(name string) (sdk.DocFormat, bool) {
 	if unsupportedExts[ext] {
 		return sdk.DocFormatUnsupported, true
 	}
-	if f, ok := extFormats[ext]; ok {
+	if f, ok := ExtFormats[ext]; ok {
 		return f, true
 	}
 	return "", false
@@ -93,7 +94,7 @@ func formatByExt(name string) (sdk.DocFormat, bool) {
 
 // sniffFormat 无扩展名(或未知扩展名)时的兜底:读前 512 字节。
 // 唯一接受的魔数是 %PDF-(其余一律按 UTF-8 合法性分 text/binary)。
-func sniffFormat(r io.Reader) sdk.DocFormat {
+func SniffFormat(r io.Reader) sdk.DocFormat {
 	buf := make([]byte, 512)
 	n, _ := io.ReadFull(r, buf)
 	if n <= 0 {

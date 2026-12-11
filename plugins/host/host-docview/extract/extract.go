@@ -1,6 +1,6 @@
 // 基线抽取器(D0):text / code / binary / image / unsupported。
 // markdown / csv / notebook(D1)、docx(D2)、xlsx+pptx(D3)、pdf(D4)、html(D6)在后续切片注册。
-package hostdocview
+package extract
 
 import (
 	"context"
@@ -17,12 +17,13 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/nekoleamo/go-agent-harness/plugins/host/host-docview/render"
 	"github.com/nekoleamo/go-agent-harness/sdk"
 )
 
 // displayPath 视图对外路径 = 调用方视角逻辑路径(不回传宿主绝对路径;
 // 调用方未给路径时才退回 realpath)。
-func displayPath(req sdk.DocRequest, abs string) string {
+func DisplayPath(req sdk.DocRequest, abs string) string {
 	if p := strings.TrimSpace(req.Path); p != "" {
 		return p
 	}
@@ -30,9 +31,9 @@ func displayPath(req sdk.DocRequest, abs string) string {
 }
 
 // baseView 构造带基础元信息的视图。
-func baseView(req sdk.DocRequest, abs string, size int64, modTime int64, format sdk.DocFormat) *sdk.DocView {
+func BaseView(req sdk.DocRequest, abs string, size int64, modTime int64, format sdk.DocFormat) *sdk.DocView {
 	v := &sdk.DocView{
-		Path:    displayPath(req, abs),
+		Path:    DisplayPath(req, abs),
 		Name:    filepath.Base(abs),
 		Format:  format,
 		Size:    size,
@@ -56,8 +57,8 @@ func readCap(f *os.File, max int64) ([]byte, bool, error) {
 	return data, false, nil
 }
 
-// trimPartialRune 去掉尾部被截断的不完整 UTF-8 序列。
-func trimPartialRune(b []byte) []byte {
+// TrimPartialRune 去掉尾部被截断的不完整 UTF-8 序列。
+func TrimPartialRune(b []byte) []byte {
 	for i := 0; i < utf8.UTFMax && i < len(b); i++ {
 		if utf8.Valid(b) {
 			break
@@ -97,10 +98,10 @@ func langFor(name string) string {
 }
 
 // extractTextOrCode 纯文本/代码:整体一个 code 块(> 预算截断 + Truncated)。
-func extractTextOrCode(_ context.Context, s *Service, abs string, fi os.FileInfo, req sdk.DocRequest, format sdk.DocFormat) (*sdk.DocView, error) {
+func TextOrCode(_ context.Context, s Host, abs string, fi os.FileInfo, req sdk.DocRequest, format sdk.DocFormat) (*sdk.DocView, error) {
 	max := req.MaxBytes
 	if max <= 0 {
-		max = s.budget.MaxPreviewBytes
+		max = s.Budget().MaxPreviewBytes
 	}
 	f, err := os.Open(abs)
 	if err != nil {
@@ -112,9 +113,9 @@ func extractTextOrCode(_ context.Context, s *Service, abs string, fi os.FileInfo
 		return nil, fmt.Errorf("%w: %v", sdk.ErrDocParse, err)
 	}
 	if truncated {
-		data = trimPartialRune(data)
+		data = TrimPartialRune(data)
 	}
-	v := baseView(req, abs, fi.Size(), fi.ModTime().UnixNano(), format)
+	v := BaseView(req, abs, fi.Size(), fi.ModTime().UnixNano(), format)
 	text := normalizeNewlines(string(data))
 	if !utf8.ValidString(text) {
 		text = strings.ToValidUTF8(text, "\uFFFD")
@@ -128,7 +129,7 @@ func extractTextOrCode(_ context.Context, s *Service, abs string, fi os.FileInfo
 }
 
 // extractBinary 二进制兜底:信息卡 + 前 4KiB hexdump(绝不崩)。
-func extractBinary(_ context.Context, s *Service, abs string, fi os.FileInfo, req sdk.DocRequest, format sdk.DocFormat) (*sdk.DocView, error) {
+func Binary(_ context.Context, s Host, abs string, fi os.FileInfo, req sdk.DocRequest, format sdk.DocFormat) (*sdk.DocView, error) {
 	f, err := os.Open(abs)
 	if err != nil {
 		return nil, err
@@ -138,8 +139,8 @@ func extractBinary(_ context.Context, s *Service, abs string, fi os.FileInfo, re
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", sdk.ErrDocParse, err)
 	}
-	v := baseView(req, abs, fi.Size(), fi.ModTime().UnixNano(), format)
-	v.Meta = map[string]string{"mime": mimeOf(abs, head), "magic": magicOf(head)}
+	v := BaseView(req, abs, fi.Size(), fi.ModTime().UnixNano(), format)
+	v.Meta = map[string]string{"mime": MimeOf(abs, head), "magic": magicOf(head)}
 	v.Blocks = []sdk.DocBlock{
 		{Kind: sdk.DocBlockNote, Text: fmt.Sprintf("二进制文件 %s(%d 字节,mime=%s)", v.Name, fi.Size(), v.Meta["mime"])},
 		{Kind: sdk.DocBlockCode, Text: hexdump(head, 4096), Lang: "hex"},
@@ -148,9 +149,9 @@ func extractBinary(_ context.Context, s *Service, abs string, fi os.FileInfo, re
 }
 
 // extractImage 图片:元信息 + 尺寸(stdlib 解码器探测;SVG 无尺寸)。
-func extractImage(_ context.Context, _ *Service, abs string, fi os.FileInfo, req sdk.DocRequest, format sdk.DocFormat) (*sdk.DocView, error) {
-	v := baseView(req, abs, fi.Size(), fi.ModTime().UnixNano(), format)
-	mime := mimeOf(abs, nil)
+func Image(_ context.Context, _ Host, abs string, fi os.FileInfo, req sdk.DocRequest, format sdk.DocFormat) (*sdk.DocView, error) {
+	v := BaseView(req, abs, fi.Size(), fi.ModTime().UnixNano(), format)
+	mime := MimeOf(abs, nil)
 	v.Meta = map[string]string{"mime": mime}
 	w, h := imageDims(abs)
 	blk := sdk.DocBlock{Kind: sdk.DocBlockImage, Text: v.Name, Meta: map[string]string{"mime": mime}}
@@ -205,9 +206,9 @@ func imageDims(path string) (int, int) {
 // extractUnsupported 显式不支持:结构化说明 + 建议(E2 外部转换器),不假装支持。
 // D6-2:旧二进制 Office(.doc/.xls/.ppt)+ 已启用外部转换器 + 本机有 soffice 时,
 // 先转 PDF 再走 D4 抽取器(高保真文本 + 缓存 PDF 作为资产供 Web 原生查看器)。
-func extractUnsupported(ctx context.Context, s *Service, abs string, fi os.FileInfo, req sdk.DocRequest, format sdk.DocFormat) (*sdk.DocView, error) {
+func Unsupported(ctx context.Context, s Host, abs string, fi os.FileInfo, req sdk.DocRequest, format sdk.DocFormat) (*sdk.DocView, error) {
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(abs), "."))
-	if legacyOfficeExts[ext] && s.conv.usable() {
+	if render.IsLegacyOfficeExt(ext) && s.Conv().Usable() {
 		if v, err := extractViaConverter(ctx, s, abs, fi, req); err == nil {
 			return v, nil
 		} else {
@@ -219,10 +220,10 @@ func extractUnsupported(ctx context.Context, s *Service, abs string, fi os.FileI
 	v := unsupportedView(req, abs, fi, format)
 	// 提示探测结果与启用方式(已就绪的 hook 显式告知,不静默)
 	switch {
-	case legacyOfficeExts[ext] && s.conv.available() && !s.conv.enabled:
+	case render.IsLegacyOfficeExt(ext) && s.Conv().Available() && !s.Conv().Enabled():
 		v.Warnings = append(v.Warnings,
 			"已检测到 soffice,可在插件配置中启用 data.external_converters 以高保真预览旧版 Office")
-	case legacyOfficeExts[ext] && !s.conv.available():
+	case render.IsLegacyOfficeExt(ext) && !s.Conv().Available():
 		v.Warnings = append(v.Warnings,
 			"未检测到 soffice/libreoffice;安装 LibreOffice 并启用 data.external_converters 后可高保真预览")
 	}
@@ -230,8 +231,8 @@ func extractUnsupported(ctx context.Context, s *Service, abs string, fi os.FileI
 }
 
 // extractViaConverter 转换 → PDF 抽取 → 源身份回写 + 转换产出入资产(Web 原生查看器用)。
-func extractViaConverter(ctx context.Context, s *Service, abs string, fi os.FileInfo, req sdk.DocRequest) (*sdk.DocView, error) {
-	pdfPath, err := s.conv.convertToPDF(ctx, abs, fi)
+func extractViaConverter(ctx context.Context, s Host, abs string, fi os.FileInfo, req sdk.DocRequest) (*sdk.DocView, error) {
+	pdfPath, err := s.Conv().ConvertToPDF(ctx, abs, fi)
 	if err != nil {
 		return nil, err
 	}
@@ -239,7 +240,7 @@ func extractViaConverter(ctx context.Context, s *Service, abs string, fi os.File
 	if err != nil {
 		return nil, fmt.Errorf("转换产物不可读: %w", err)
 	}
-	v, err := extractPDF(ctx, s, pdfPath, pfi, req, sdk.DocFormatPDF)
+	v, err := PDF(ctx, s, pdfPath, pfi, req, sdk.DocFormatPDF)
 	if err != nil {
 		return nil, fmt.Errorf("转换后的 PDF 解析失败: %w", err)
 	}
@@ -264,7 +265,7 @@ func extractViaConverter(ctx context.Context, s *Service, abs string, fi os.File
 // unsupportedView 不支持格式的结构化提示视图(可下载/raw;绝不假装完整)。
 func unsupportedView(req sdk.DocRequest, abs string, fi os.FileInfo, format sdk.DocFormat) *sdk.DocView {
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(abs), "."))
-	v := baseView(req, abs, fi.Size(), fi.ModTime().UnixNano(), format)
+	v := BaseView(req, abs, fi.Size(), fi.ModTime().UnixNano(), format)
 	v.Warnings = append(v.Warnings, fmt.Sprintf("格式 .%s 不支持在线预览(旧二进制 Office / 归档 / 音视频等一律不解析)", ext))
 	v.Blocks = []sdk.DocBlock{{
 		Kind: sdk.DocBlockUnsupported,
@@ -282,7 +283,7 @@ func magicOf(b []byte) string {
 }
 
 // mimeOf 依扩展名猜 MIME;扩展名未知时用头部魔数(spawn 与 web 端点共用)。
-func mimeOf(name string, head []byte) string {
+func MimeOf(name string, head []byte) string {
 	if m := mime.TypeByExtension(filepath.Ext(name)); m != "" {
 		return m
 	}

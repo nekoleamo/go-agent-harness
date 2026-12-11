@@ -1,6 +1,6 @@
 // CSV/TSV 抽取器(D1):定界符嗅探(只在 , ; \t | 中按行一致性打分,**不是格式嗅探**),
 // 解析为 table 块;行/列/单元格三重封顶并写 Truncated(绝不静默截断)。
-package hostdocview
+package extract
 
 import (
 	"context"
@@ -51,10 +51,10 @@ func sniffDelimiter(sample string) rune {
 }
 
 // extractTabular CSV/TSV → 单个 table 块。
-func extractTabular(_ context.Context, s *Service, abs string, fi os.FileInfo, req sdk.DocRequest, format sdk.DocFormat) (*sdk.DocView, error) {
+func Tabular(_ context.Context, s Host, abs string, fi os.FileInfo, req sdk.DocRequest, format sdk.DocFormat) (*sdk.DocView, error) {
 	max := req.MaxBytes
 	if max <= 0 {
-		max = s.budget.MaxPreviewBytes
+		max = s.Budget().MaxPreviewBytes
 	}
 	f, err := os.Open(abs)
 	if err != nil {
@@ -69,7 +69,7 @@ func extractTabular(_ context.Context, s *Service, abs string, fi os.FileInfo, r
 		return nil, fmt.Errorf("%w: %v", sdk.ErrDocParse, err)
 	}
 
-	v := baseView(req, abs, fi.Size(), fi.ModTime().UnixNano(), format)
+	v := BaseView(req, abs, fi.Size(), fi.ModTime().UnixNano(), format)
 	// 只按预算读入(表格化需要完整 CSV 语法,大文件由预算与行列封顶共同兜底)
 	data, truncated, err := readCap(f, max)
 	if err != nil {
@@ -104,17 +104,17 @@ func extractTabular(_ context.Context, s *Service, abs string, fi os.FileInfo, r
 		}
 		if rowIdx == 0 {
 			for _, c := range rec {
-				blk.Head = append(blk.Head, truncCell(c, s.budget.MaxCellChars))
+				blk.Head = append(blk.Head, truncCell(c, s.Budget().MaxCellChars))
 			}
 			rowIdx++
 			continue
 		}
-		if len(blk.Rows) >= s.budget.MaxTableRows {
+		if len(blk.Rows) >= s.Budget().MaxTableRows {
 			continue // 继续计数以便写 Truncated
 		}
 		row := make([]sdk.DocCell, 0, len(rec))
 		for _, c := range rec {
-			row = append(row, sdk.DocCell{Text: truncCell(c, s.budget.MaxCellChars), Numeric: isNumeric(c)})
+			row = append(row, sdk.DocCell{Text: truncCell(c, s.Budget().MaxCellChars), Numeric: isNumeric(c)})
 		}
 		blk.Rows = append(blk.Rows, row)
 		rowIdx++
@@ -125,10 +125,10 @@ func extractTabular(_ context.Context, s *Service, abs string, fi os.FileInfo, r
 	}
 	if dataRows := totalRows - 1; dataRows > len(blk.Rows) {
 		v.Truncated = append(v.Truncated, fmt.Sprintf("rows:%d/%d", len(blk.Rows), dataRows))
-		v.Warnings = append(v.Warnings, fmt.Sprintf("表格数据行 %d 超出预算 %d,已截断", dataRows, s.budget.MaxTableRows))
+		v.Warnings = append(v.Warnings, fmt.Sprintf("表格数据行 %d 超出预算 %d,已截断", dataRows, s.Budget().MaxTableRows))
 	}
-	if maxCols > s.budget.MaxTableCols {
-		cols := s.budget.MaxTableCols
+	if maxCols > s.Budget().MaxTableCols {
+		cols := s.Budget().MaxTableCols
 		if len(blk.Head) > cols {
 			blk.Head = blk.Head[:cols]
 		}
@@ -138,7 +138,7 @@ func extractTabular(_ context.Context, s *Service, abs string, fi os.FileInfo, r
 			}
 		}
 		v.Truncated = append(v.Truncated, fmt.Sprintf("cols:%d/%d", cols, maxCols))
-		v.Warnings = append(v.Warnings, fmt.Sprintf("表格列数 %d 超出预算 %d,已截断", maxCols, s.budget.MaxTableCols))
+		v.Warnings = append(v.Warnings, fmt.Sprintf("表格列数 %d 超出预算 %d,已截断", maxCols, s.Budget().MaxTableCols))
 	}
 	v.Meta = map[string]string{"delimiter": string(delim), "rows": fmt.Sprintf("%d", totalRows)}
 	v.Blocks = []sdk.DocBlock{blk}

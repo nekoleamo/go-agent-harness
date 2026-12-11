@@ -2,7 +2,7 @@
 //
 // 为什么拆:表格那一段是**独立的状态迁移**(startTable/endCell/endRow/endTable),与正文
 // 段落/run 的遍历没有共享变量;xml 属性取值与 run 规范化也属于"到处都要用的小工具"。
-package hostdocview
+package extract
 
 import (
 	"encoding/xml"
@@ -102,15 +102,15 @@ func (p *docxParser) endTable() {
 	blk := sdk.DocBlock{Kind: sdk.DocBlockTable}
 	// 表头单元格按 ColSpan 展开(Head 为扁平 []string,跨列以空串占位)
 	for _, c := range head {
-		blk.Head = append(blk.Head, truncCell(c.Text, p.s.budget.MaxCellChars))
+		blk.Head = append(blk.Head, truncCell(c.Text, p.s.Budget().MaxCellChars))
 		for i := 1; i < maxInt(c.ColSpan, 1); i++ {
 			blk.Head = append(blk.Head, "")
 		}
 	}
-	if len(rows) > p.s.budget.MaxTableRows {
-		p.truncated = append(p.truncated, fmt.Sprintf("rows:%d/%d", p.s.budget.MaxTableRows, len(rows)))
-		p.o.addWarning(fmt.Sprintf("docx 表格行 %d 超出预算 %d,已截断", len(rows), p.s.budget.MaxTableRows))
-		rows = rows[:p.s.budget.MaxTableRows]
+	if len(rows) > p.s.Budget().MaxTableRows {
+		p.truncated = append(p.truncated, fmt.Sprintf("rows:%d/%d", p.s.Budget().MaxTableRows, len(rows)))
+		p.o.addWarning(fmt.Sprintf("docx 表格行 %d 超出预算 %d,已截断", len(rows), p.s.Budget().MaxTableRows))
+		rows = rows[:p.s.Budget().MaxTableRows]
 	}
 	maxCols := len(blk.Head)
 	for _, r := range rows {
@@ -122,11 +122,11 @@ func (p *docxParser) endTable() {
 			maxCols = n
 		}
 	}
-	if maxCols > p.s.budget.MaxTableCols {
-		p.truncated = append(p.truncated, fmt.Sprintf("cols:%d/%d", p.s.budget.MaxTableCols, maxCols))
-		p.o.addWarning(fmt.Sprintf("docx 表格列 %d 超出预算 %d,已截断", maxCols, p.s.budget.MaxTableCols))
-		if len(blk.Head) > p.s.budget.MaxTableCols {
-			blk.Head = blk.Head[:p.s.budget.MaxTableCols]
+	if maxCols > p.s.Budget().MaxTableCols {
+		p.truncated = append(p.truncated, fmt.Sprintf("cols:%d/%d", p.s.Budget().MaxTableCols, maxCols))
+		p.o.addWarning(fmt.Sprintf("docx 表格列 %d 超出预算 %d,已截断", maxCols, p.s.Budget().MaxTableCols))
+		if len(blk.Head) > p.s.Budget().MaxTableCols {
+			blk.Head = blk.Head[:p.s.Budget().MaxTableCols]
 		}
 	}
 	for _, r := range rows {
@@ -134,11 +134,11 @@ func (p *docxParser) endTable() {
 		used := 0
 		for _, c := range r {
 			span := maxInt(c.ColSpan, 1)
-			if used+span > p.s.budget.MaxTableCols {
+			if used+span > p.s.Budget().MaxTableCols {
 				break
 			}
 			used += span
-			c.Text = truncCell(c.Text, p.s.budget.MaxCellChars)
+			c.Text = truncCell(c.Text, p.s.Budget().MaxCellChars)
 			out = append(out, c)
 		}
 		blk.Rows = append(blk.Rows, out)

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nekoleamo/go-agent-harness/plugins/host/host-docview/render"
 	"github.com/nekoleamo/go-agent-harness/sdk"
 )
 
@@ -34,7 +35,7 @@ func selfRasterSvc(t *testing.T) (*Service, string) {
 func TestRasterSelfContained(t *testing.T) {
 	s, dir := selfRasterSvc(t)
 	p := writeFile(t, dir, "doc.pdf", pdfWithText(t, "self contained raster"))
-	if !s.self.usable() {
+	if !s.self.Usable() {
 		t.Fatal("自包含光栅应已启用")
 	}
 	r1, err := s.Raster(context.Background(), sdk.DocRequest{Path: p}, 1, 96)
@@ -67,7 +68,7 @@ func TestRasterSelfContained(t *testing.T) {
 	if _, err := s.Raster(context.Background(), sdk.DocRequest{Path: txt}, 1, 96); !errors.Is(err, sdk.ErrDocUnsupported) {
 		t.Fatalf("非 PDF 应拒绝: %v", err)
 	}
-	s.self.close()
+	s.self.Close()
 }
 
 // TestRasterDisabledByDefault:两个开关都关 → 显式 unsupported(不得静默)。
@@ -88,9 +89,7 @@ func TestRasterDisabledByDefault(t *testing.T) {
 func TestRasterNoPopplerErrorNamesBackend(t *testing.T) {
 	dir := t.TempDir()
 	home := t.TempDir()
-	conv := newConverter(true, home)
-	conv.pdftoppm = "" // 模拟本机未安装 poppler(不依赖真实 PATH)
-	conv.rasterOn = true
+	conv := render.NewConverterNoPoppler(filepath.Join(home, "cache", "doc"))
 	s := New(Options{
 		Sandbox:             &fakeSandbox{mode: sdk.SandboxWorkspace, root: dir},
 		Home:                home,
@@ -117,8 +116,8 @@ func TestRasterNoPopplerErrorNamesBackend(t *testing.T) {
 
 	// 另一条分支:外部光栅**未启用**(而非缺 poppler)。错误不得谎报「本机没装」,
 	// 应指向开关本身(rasterOn 关时的 pdftoppm 探测结果与可用性无关)。
-	conv2 := newConverter(true, home)
-	conv2.rasterOn = false
+	conv2 := render.NewConverterForTest("/usr/bin/soffice", filepath.Join(home, "cache", "doc"), nil)
+	conv2.SetEnabled(true)
 	s2 := New(Options{
 		Sandbox:             &fakeSandbox{mode: sdk.SandboxWorkspace, root: dir},
 		Home:                home,

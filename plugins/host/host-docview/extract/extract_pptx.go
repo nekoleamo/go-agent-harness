@@ -6,7 +6,7 @@
 //   - 图片(p:pic/a:blip@r:embed)→ DocAsset 真图(经资产端点)
 //   - 布局/母版继承仅做**标题占位继承**(slide → slideLayout → slideMaster),正文继承不做 + warning
 //   - 备注页默认不解析(存在则显式 warning);块/表格/资产三重预算封顶
-package hostdocview
+package extract
 
 import (
 	"context"
@@ -21,14 +21,14 @@ import (
 )
 
 // extractPPTX pptx → 块模型(每张幻灯片一个 slide 块 + 内容块)。
-func extractPPTX(ctx context.Context, s *Service, abs string, fi os.FileInfo, req sdk.DocRequest, format sdk.DocFormat) (*sdk.DocView, error) {
-	o, err := openOOXML(abs, s.budget)
+func PPTX(ctx context.Context, s Host, abs string, fi os.FileInfo, req sdk.DocRequest, format sdk.DocFormat) (*sdk.DocView, error) {
+	o, err := openOOXML(abs, s.Budget())
 	if err != nil {
 		return nil, err
 	}
 	defer o.Close()
 
-	v := baseView(req, abs, fi.Size(), fi.ModTime().UnixNano(), format)
+	v := BaseView(req, abs, fi.Size(), fi.ModTime().UnixNano(), format)
 	main := o.mainPart("pptx")
 	if main == "" || !o.has(main) {
 		return nil, fmt.Errorf("%w: pptx 缺少主演示文稿部件", sdk.ErrDocParse)
@@ -123,7 +123,7 @@ func pptxSlideRelIDs(r io.Reader) []string {
 
 // pptxParser 幻灯片解析状态机。
 type pptxParser struct {
-	s   *Service
+	s   Host
 	o   *ooxml
 	v   *sdk.DocView
 	abs string
@@ -376,7 +376,7 @@ func (p *pptxParser) end(t xml.EndElement) {
 		p.para = nil
 	case "tc":
 		p.inTC = false
-		cell := sdk.DocCell{Text: truncCell(runsText(p.cell), p.s.budget.MaxCellChars)}
+		cell := sdk.DocCell{Text: truncCell(runsText(p.cell), p.s.Budget().MaxCellChars)}
 		cell.Numeric = isNumeric(cell.Text)
 		p.row = append(p.row, cell)
 		p.cell = nil
@@ -401,10 +401,10 @@ func (p *pptxParser) endTable() {
 	if len(rows) == 0 {
 		return
 	}
-	if len(rows) > p.s.budget.MaxTableRows {
-		p.truncated = append(p.truncated, fmt.Sprintf("rows:%d/%d", p.s.budget.MaxTableRows, len(rows)))
-		p.o.addWarning(fmt.Sprintf("pptx 表格行 %d 超出预算 %d,已截断", len(rows), p.s.budget.MaxTableRows))
-		rows = rows[:p.s.budget.MaxTableRows]
+	if len(rows) > p.s.Budget().MaxTableRows {
+		p.truncated = append(p.truncated, fmt.Sprintf("rows:%d/%d", p.s.Budget().MaxTableRows, len(rows)))
+		p.o.addWarning(fmt.Sprintf("pptx 表格行 %d 超出预算 %d,已截断", len(rows), p.s.Budget().MaxTableRows))
+		rows = rows[:p.s.Budget().MaxTableRows]
 	}
 	maxCols := 0
 	for _, r := range rows {
@@ -417,7 +417,7 @@ func (p *pptxParser) endTable() {
 		out := make([]sdk.DocCell, 0, len(r))
 		used := 0
 		for _, c := range r {
-			if used >= p.s.budget.MaxTableCols {
+			if used >= p.s.Budget().MaxTableCols {
 				break
 			}
 			used++
@@ -425,9 +425,9 @@ func (p *pptxParser) endTable() {
 		}
 		blk.Rows = append(blk.Rows, out)
 	}
-	if maxCols > p.s.budget.MaxTableCols {
-		p.truncated = append(p.truncated, fmt.Sprintf("cols:%d/%d", p.s.budget.MaxTableCols, maxCols))
-		p.o.addWarning(fmt.Sprintf("pptx 表格列 %d 超出预算 %d,已截断", maxCols, p.s.budget.MaxTableCols))
+	if maxCols > p.s.Budget().MaxTableCols {
+		p.truncated = append(p.truncated, fmt.Sprintf("cols:%d/%d", p.s.Budget().MaxTableCols, maxCols))
+		p.o.addWarning(fmt.Sprintf("pptx 表格列 %d 超出预算 %d,已截断", maxCols, p.s.Budget().MaxTableCols))
 	}
 	p.addBlock(blk)
 }
@@ -451,7 +451,7 @@ func (p *pptxParser) flushImages(part string) {
 		}
 		mime := p.o.partType(rel.Target)
 		if !strings.HasPrefix(mime, "image/") {
-			mime = mimeOf(rel.Target, nil)
+			mime = MimeOf(rel.Target, nil)
 		}
 		var size int64
 		if f, ok := p.o.parts()[rel.Target]; ok {
@@ -461,8 +461,8 @@ func (p *pptxParser) flushImages(part string) {
 		if name == "" {
 			name = path.Base(rel.Target)
 		}
-		if p.nAsset >= p.s.budget.MaxAssets || p.assetByte+size > p.s.budget.MaxAssetsBytes {
-			p.o.addWarning(fmt.Sprintf("pptx 内嵌图片超出预算(上限 %d 张 / %d 字节),其余图片只给占位", p.s.budget.MaxAssets, p.s.budget.MaxAssetsBytes))
+		if p.nAsset >= p.s.Budget().MaxAssets || p.assetByte+size > p.s.Budget().MaxAssetsBytes {
+			p.o.addWarning(fmt.Sprintf("pptx 内嵌图片超出预算(上限 %d 张 / %d 字节),其余图片只给占位", p.s.Budget().MaxAssets, p.s.Budget().MaxAssetsBytes))
 			p.addBlock(sdk.DocBlock{Kind: sdk.DocBlockImage, Text: name, Page: p.slideNo})
 			continue
 		}
@@ -478,10 +478,10 @@ func (p *pptxParser) flushImages(part string) {
 
 // addBlock 追加块(块数封顶)。
 func (p *pptxParser) addBlock(b sdk.DocBlock) {
-	if len(p.blocks) >= p.s.budget.MaxBlocks {
+	if len(p.blocks) >= p.s.Budget().MaxBlocks {
 		if !containsMarker(p.truncated, "blocks") {
-			p.truncated = append(p.truncated, fmt.Sprintf("blocks:%d", p.s.budget.MaxBlocks))
-			p.o.addWarning(fmt.Sprintf("pptx 内容块超出预算 %d,已截断", p.s.budget.MaxBlocks))
+			p.truncated = append(p.truncated, fmt.Sprintf("blocks:%d", p.s.Budget().MaxBlocks))
+			p.o.addWarning(fmt.Sprintf("pptx 内容块超出预算 %d,已截断", p.s.Budget().MaxBlocks))
 		}
 		p.stop = true
 		return

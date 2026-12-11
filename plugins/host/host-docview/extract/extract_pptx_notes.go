@@ -6,7 +6,7 @@
 //   - 多形状/多段落以空格合并(与 docx 批注/文本框同口径:单行 note)。
 //
 // 纪律:零第三方依赖;部件读取走 `o.reader` 预算;不改动 `pptxParser` 的解析状态机。
-package hostdocview
+package extract
 
 import (
 	"encoding/xml"

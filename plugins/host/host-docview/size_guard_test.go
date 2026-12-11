@@ -19,23 +19,28 @@ import (
 const maxGoFileLines = 800
 
 func TestGoFileSizeUnderLimit(t *testing.T) {
-	entries, err := os.ReadDir(".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range entries {
-		name := e.Name()
-		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		raw, err := os.ReadFile(filepath.Join(".", name))
+	// 覆盖本包与全部子包(budget / extract / render / pdfium):拆包之后闸要跟着走,
+	// 否则"新文件全塞进子包"会让这条闸静默失效。
+	roots := []string{".", "budget", "extract", "render", "pdfium"}
+	for _, dir := range roots {
+		entries, err := os.ReadDir(dir)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("%s: %v", dir, err)
 		}
-		lines := strings.Count(string(raw), "\n") + 1
-		if lines > maxGoFileLines {
-			t.Errorf("%s 有 %d 行(上限 %d):按「读 / 写 / 渲染 / 预算」拆出去,别在这条尾部继续加",
-				name, lines, maxGoFileLines)
+		for _, e := range entries {
+			name := e.Name()
+			if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			raw, err := os.ReadFile(filepath.Join(dir, name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines := strings.Count(string(raw), "\n") + 1
+			if lines > maxGoFileLines {
+				t.Errorf("%s/%s 有 %d 行(上限 %d):按「读 / 写 / 渲染 / 预算」拆出去,别在这条尾部继续加",
+					dir, name, lines, maxGoFileLines)
+			}
 		}
 	}
 }

@@ -7,7 +7,7 @@
 //   - 表格(w:gridSpan→ColSpan、vMerge→RowSpan、tblHeader 或整行加粗→表头;行列单元格三重封顶)
 //   - 内嵌图片(a:blip / v:imagedata → rels → media → DocAsset,经资产端点取回真图)
 //   - 页眉页脚/脚注/批注:忽略并记 Warnings(不静默丢弃);公式只取纯文本 + warning
-package hostdocview
+package extract
 
 import (
 	"context"
@@ -88,7 +88,7 @@ type docxMeta struct {
 
 // docxParser word/document.xml 流式解析状态机。
 type docxParser struct {
-	s    *Service
+	s    Host
 	o    *ooxml
 	v    *sdk.DocView
 	req  sdk.DocRequest
@@ -141,14 +141,14 @@ type docxParser struct {
 }
 
 // extractDOCX docx → 块模型。
-func extractDOCX(ctx context.Context, s *Service, abs string, fi os.FileInfo, req sdk.DocRequest, format sdk.DocFormat) (*sdk.DocView, error) {
-	o, err := openOOXML(abs, s.budget)
+func DOCX(ctx context.Context, s Host, abs string, fi os.FileInfo, req sdk.DocRequest, format sdk.DocFormat) (*sdk.DocView, error) {
+	o, err := openOOXML(abs, s.Budget())
 	if err != nil {
 		return nil, err
 	}
 	defer o.Close()
 
-	v := baseView(req, abs, fi.Size(), fi.ModTime().UnixNano(), format)
+	v := BaseView(req, abs, fi.Size(), fi.ModTime().UnixNano(), format)
 	main := o.mainPart("docx")
 	if main == "" || !o.has(main) {
 		return nil, fmt.Errorf("%w: docx 缺少主文档部件(word/document.xml)", sdk.ErrDocParse)
@@ -569,7 +569,7 @@ func (p *docxParser) appendImageBlock(im docxImage) {
 	}
 	mime := p.o.partType(rel.Target)
 	if !strings.HasPrefix(mime, "image/") {
-		mime = mimeOf(rel.Target, nil)
+		mime = MimeOf(rel.Target, nil)
 	}
 	var size int64
 	if f, ok := p.o.parts()[rel.Target]; ok {
@@ -579,8 +579,8 @@ func (p *docxParser) appendImageBlock(im docxImage) {
 	if name == "" {
 		name = path.Base(rel.Target)
 	}
-	if p.nAsset >= p.s.budget.MaxAssets || p.assetByte+size > p.s.budget.MaxAssetsBytes {
-		p.o.addWarning(fmt.Sprintf("docx 内嵌图片超出预算(上限 %d 张 / %d 字节),其余图片只给占位", p.s.budget.MaxAssets, p.s.budget.MaxAssetsBytes))
+	if p.nAsset >= p.s.Budget().MaxAssets || p.assetByte+size > p.s.Budget().MaxAssetsBytes {
+		p.o.addWarning(fmt.Sprintf("docx 内嵌图片超出预算(上限 %d 张 / %d 字节),其余图片只给占位", p.s.Budget().MaxAssets, p.s.Budget().MaxAssetsBytes))
 		p.addBlock(sdk.DocBlock{Kind: sdk.DocBlockImage, Text: name})
 		return
 	}
@@ -595,10 +595,10 @@ func (p *docxParser) appendImageBlock(im docxImage) {
 
 // addBlock 追加块(块数封顶 → 标记截断并停止解析)。
 func (p *docxParser) addBlock(b sdk.DocBlock) {
-	if len(p.blocks) >= p.s.budget.MaxBlocks {
+	if len(p.blocks) >= p.s.Budget().MaxBlocks {
 		if !containsMarker(p.truncated, "blocks") {
-			p.truncated = append(p.truncated, fmt.Sprintf("blocks:%d", p.s.budget.MaxBlocks))
-			p.o.addWarning(fmt.Sprintf("docx 内容块超出预算 %d,已截断", p.s.budget.MaxBlocks))
+			p.truncated = append(p.truncated, fmt.Sprintf("blocks:%d", p.s.Budget().MaxBlocks))
+			p.o.addWarning(fmt.Sprintf("docx 内容块超出预算 %d,已截断", p.s.Budget().MaxBlocks))
 		}
 		p.stop = true
 		return

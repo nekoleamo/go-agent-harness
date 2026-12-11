@@ -1,6 +1,6 @@
 // Jupyter notebook(.ipynb)抽取器(D1):只读——markdown 单元走 markdown 块模型,
 // 代码单元走 code 块,文本输出走 code 块;二进制(图片等)输出只给说明,不解码。
-package hostdocview
+package extract
 
 import (
 	"context"
@@ -62,10 +62,10 @@ func nbLines(raw json.RawMessage) string {
 }
 
 // extractNotebook .ipynb → 块模型。
-func extractNotebook(_ context.Context, s *Service, abs string, fi os.FileInfo, req sdk.DocRequest, format sdk.DocFormat) (*sdk.DocView, error) {
+func Notebook(_ context.Context, s Host, abs string, fi os.FileInfo, req sdk.DocRequest, format sdk.DocFormat) (*sdk.DocView, error) {
 	max := req.MaxBytes
 	if max <= 0 {
-		max = s.budget.MaxPreviewBytes
+		max = s.Budget().MaxPreviewBytes
 	}
 	f, err := os.Open(abs)
 	if err != nil {
@@ -81,7 +81,7 @@ func extractNotebook(_ context.Context, s *Service, abs string, fi os.FileInfo, 
 	if err := json.Unmarshal(data, &nb); err != nil {
 		return nil, fmt.Errorf("%w: ipynb JSON 解析失败: %v", sdk.ErrDocParse, err)
 	}
-	v := baseView(req, abs, fi.Size(), fi.ModTime().UnixNano(), format)
+	v := BaseView(req, abs, fi.Size(), fi.ModTime().UnixNano(), format)
 	if truncated {
 		v.Truncated = append(v.Truncated, fmt.Sprintf("bytes:%d/%d", max, fi.Size()))
 		v.Warnings = append(v.Warnings, "notebook 源超出预览字节预算,末尾单元未解析")
@@ -101,8 +101,8 @@ func extractNotebook(_ context.Context, s *Service, abs string, fi os.FileInfo, 
 			for c := doc.FirstChild(); c != nil; c = c.NextSibling() {
 				m.appendBlock(c, 0)
 			}
-			v.Blocks = append(v.Blocks, m.blocks...)
-			v.Warnings = append(v.Warnings, m.warns...)
+			v.Blocks = append(v.Blocks, m.Blocks...)
+			v.Warnings = append(v.Warnings, m.Warns...)
 		case "code":
 			codeBlocks++
 			v.Blocks = append(v.Blocks, sdk.DocBlock{
@@ -118,10 +118,10 @@ func extractNotebook(_ context.Context, s *Service, abs string, fi os.FileInfo, 
 		default:
 			v.Warnings = append(v.Warnings, fmt.Sprintf("notebook 第 %d 单元类型 %q 未支持,已跳过", i+1, cell.CellType))
 		}
-		if len(v.Blocks) >= s.budget.MaxBlocks {
-			v.Blocks = v.Blocks[:s.budget.MaxBlocks]
-			v.Truncated = append(v.Truncated, fmt.Sprintf("blocks:%d/%d", s.budget.MaxBlocks, len(v.Blocks)))
-			v.Warnings = append(v.Warnings, fmt.Sprintf("notebook 块数超出预算 %d,已截断", s.budget.MaxBlocks))
+		if len(v.Blocks) >= s.Budget().MaxBlocks {
+			v.Blocks = v.Blocks[:s.Budget().MaxBlocks]
+			v.Truncated = append(v.Truncated, fmt.Sprintf("blocks:%d/%d", s.Budget().MaxBlocks, len(v.Blocks)))
+			v.Warnings = append(v.Warnings, fmt.Sprintf("notebook 块数超出预算 %d,已截断", s.Budget().MaxBlocks))
 			break
 		}
 	}

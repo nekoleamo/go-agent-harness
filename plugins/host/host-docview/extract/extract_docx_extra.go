@@ -12,7 +12,7 @@
 //
 // 纪律:零第三方依赖(stdlib zip/xml);部件读取走 `o.reader` 预算;独立流式扫描,
 // 不改动正文解析器(docxParser)的状态机(文本框可嵌在任意段落/图形子树里)。
-package hostdocview
+package extract
 
 import (
 	"encoding/xml"
@@ -33,7 +33,7 @@ type docxComment struct {
 }
 
 // docxAnnotations 抽取正文批注(legacy + 回复式)、文本框与图形内容(图表数据/SmartArt 文字)。
-func docxAnnotations(s *Service, o *ooxml, mainPart string) ([]sdk.DocBlock, []string) {
+func docxAnnotations(s Host, o *ooxml, mainPart string) ([]sdk.DocBlock, []string) {
 	var blocks []sdk.DocBlock
 	var warns []string
 

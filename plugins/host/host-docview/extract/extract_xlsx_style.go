@@ -3,7 +3,7 @@
 // 为什么拆:这些函数与"怎么遍历 sheetData"无关 —— 它们是**独立的纯函数**(数字格式判定、
 // 行/列引用换算、合并区域应用、数值/日期渲染),既被解析路径用,也要被写侧与 Starlark
 // 表格 API 复用。放在一个 800 行的文件尾部,改一处要在一屏里找。
-package hostdocview
+package extract
 
 import (
 	"encoding/xml"

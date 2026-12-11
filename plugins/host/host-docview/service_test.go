@@ -18,6 +18,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/nekoleamo/go-agent-harness/plugins/host/host-docview/render"
 	"github.com/nekoleamo/go-agent-harness/sdk"
 )
 
@@ -285,7 +286,7 @@ func TestRenderDocTextBlocks(t *testing.T) {
 			{Kind: sdk.DocBlockImage, Text: "图", Asset: &sdk.DocAsset{ID: "abc", Name: "i.png"}},
 		},
 	}
-	tx := renderDocText(v, sdk.DocRequest{}, DefaultBudget())
+	tx := render.DocText(v, sdk.DocRequest{}, DefaultBudget())
 	var got []string
 	for _, l := range tx.Lines {
 		got = append(got, l.Text)
@@ -297,7 +298,7 @@ func TestRenderDocTextBlocks(t *testing.T) {
 		}
 	}
 	// 单行超限 → 截断标记
-	tx2 := renderDocText(&sdk.DocView{Blocks: []sdk.DocBlock{{Kind: sdk.DocBlockParagraph, Text: strings.Repeat("x", 100)}}},
+	tx2 := render.DocText(&sdk.DocView{Blocks: []sdk.DocBlock{{Kind: sdk.DocBlockParagraph, Text: strings.Repeat("x", 100)}}},
 		sdk.DocRequest{}, Budget{MaxLineChars: 10}.WithDefaults())
 	if !tx2.TruncatedByBytes || !strings.Contains(tx2.Lines[0].Text, "已截断") {
 		t.Fatalf("超长行应截断标记: %+v", tx2.Lines[0])
@@ -307,7 +308,7 @@ func TestRenderDocTextBlocks(t *testing.T) {
 // 分页:offset/limit 生效,行号保留全局序号。
 func TestRenderPaging(t *testing.T) {
 	v := &sdk.DocView{Blocks: []sdk.DocBlock{{Kind: sdk.DocBlockCode, Text: "l1\nl2\nl3\nl4"}}}
-	tx := renderDocText(v, sdk.DocRequest{Offset: 2, Limit: 1}, DefaultBudget())
+	tx := render.DocText(v, sdk.DocRequest{Offset: 2, Limit: 1}, DefaultBudget())
 	if len(tx.Lines) != 1 || tx.Lines[0].Number != 3 || tx.Lines[0].Text != "l2" || tx.TotalLines != 6 {
 		t.Fatalf("分页异常: %+v", tx)
 	}

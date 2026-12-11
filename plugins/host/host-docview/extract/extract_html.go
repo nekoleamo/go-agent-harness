@@ -6,7 +6,7 @@
 //     且默认不自动加载,由用户显式点击(见 web-src DocPanel);
 //   - <title> 实体解码用 stdlib html.UnescapeString(纯文本解码,不渲染);
 //   - 含 <script> 时显式告警(预览不执行脚本,与沙箱 iframe 语义一致,不静默)。
-package hostdocview
+package extract
 
 import (
 	"context"
@@ -19,14 +19,14 @@ import (
 	"github.com/nekoleamo/go-agent-harness/sdk"
 )
 
-// htmlTitleMax 标题字符上限(rune)。
-const htmlTitleMax = 200
+// HTMLTitleMax 标题字符上限(rune)。
+const HTMLTitleMax = 200
 
 // extractHTML HTML 源码视图。
-func extractHTML(_ context.Context, s *Service, abs string, fi os.FileInfo, req sdk.DocRequest, format sdk.DocFormat) (*sdk.DocView, error) {
+func HTML(_ context.Context, s Host, abs string, fi os.FileInfo, req sdk.DocRequest, format sdk.DocFormat) (*sdk.DocView, error) {
 	max := req.MaxBytes
 	if max <= 0 {
-		max = s.budget.MaxPreviewBytes
+		max = s.Budget().MaxPreviewBytes
 	}
 	f, err := os.Open(abs)
 	if err != nil {
@@ -38,16 +38,16 @@ func extractHTML(_ context.Context, s *Service, abs string, fi os.FileInfo, req 
 		return nil, fmt.Errorf("%w: %v", sdk.ErrDocParse, err)
 	}
 	if truncated {
-		data = trimPartialRune(data)
+		data = TrimPartialRune(data)
 	}
-	v := baseView(req, abs, fi.Size(), fi.ModTime().UnixNano(), format)
+	v := BaseView(req, abs, fi.Size(), fi.ModTime().UnixNano(), format)
 	text := normalizeNewlines(string(data))
 	if !utf8.ValidString(text) {
 		text = strings.ToValidUTF8(text, "\uFFFD")
 		v.Warnings = append(v.Warnings, "内容含非 UTF-8 字节,已替换为 U+FFFD")
 	}
 	v.Meta = map[string]string{"mime": "text/html"}
-	v.Title = htmlTitle(text)
+	v.Title = HTMLTitle(text)
 	low := strings.ToLower(text)
 	if strings.Contains(low, "<script") || strings.Contains(low, " onerror") || strings.Contains(low, " onload") {
 		v.Warnings = append(v.Warnings, "含脚本或内联事件处理器,沙箱预览一律不执行(仅源码可见)")
@@ -60,7 +60,7 @@ func extractHTML(_ context.Context, s *Service, abs string, fi os.FileInfo, req 
 }
 
 // htmlTitle 取 <title> 文本(实体解码 + 空白折叠 + 截断);无标题返回空。
-func htmlTitle(src string) string {
+func HTMLTitle(src string) string {
 	low := strings.ToLower(src)
 	i := strings.Index(low, "<title")
 	if i < 0 {
@@ -78,8 +78,8 @@ func htmlTitle(src string) string {
 	t := stdhtml.UnescapeString(src[start : start+end])
 	t = strings.Join(strings.Fields(t), " ")
 	r := []rune(t)
-	if len(r) > htmlTitleMax {
-		return string(r[:htmlTitleMax]) + "…"
+	if len(r) > HTMLTitleMax {
+		return string(r[:HTMLTitleMax]) + "…"
 	}
 	return string(r)
 }

@@ -7,7 +7,7 @@
 //   - 数字格式:styles.xml cellXfs → numFmtId;内建日期表 + 自定义格式判定 → ISO 日期;百分比
 //   - 合并单元格(mergeCells)→ ColSpan/RowSpan,covered 单元格跳过
 //   - 行/列/单元格三重封顶 + 稀疏空行折叠(连续空行 → note)+ Truncated/Warnings
-package hostdocview
+package extract
 
 import (
 	"context"
@@ -56,14 +56,14 @@ var builtinDateFmts = map[int]bool{
 var builtinPercentFmts = map[int]bool{9: true, 10: true}
 
 // extractXLSX xlsx → 块模型(sheet 块 + table 块)。
-func extractXLSX(ctx context.Context, s *Service, abs string, fi os.FileInfo, req sdk.DocRequest, format sdk.DocFormat) (*sdk.DocView, error) {
-	o, err := openOOXML(abs, s.budget)
+func XLSX(ctx context.Context, s Host, abs string, fi os.FileInfo, req sdk.DocRequest, format sdk.DocFormat) (*sdk.DocView, error) {
+	o, err := openOOXML(abs, s.Budget())
 	if err != nil {
 		return nil, err
 	}
 	defer o.Close()
 
-	v := baseView(req, abs, fi.Size(), fi.ModTime().UnixNano(), format)
+	v := BaseView(req, abs, fi.Size(), fi.ModTime().UnixNano(), format)
 	sheets, err := xlsxSheetList(o)
 	if err != nil {
 		return nil, err
@@ -204,14 +204,14 @@ func xlsxSheetSize(o *ooxml, part string) (rows, cols, hiddenRows, hiddenCols in
 
 // xlsxParseSheet 解析单个工作表 → 块(sheet 块 + 单个 table 块;空行折叠为一行提示)。
 // 行号映射(rowMap:原始 0-based 行 → 表内行下标)保证合并区域在折叠后仍指向正确行。
-func xlsxParseSheet(ctx context.Context, s *Service, o *ooxml, part, name string, styles *xlsxStyles) ([]sdk.DocBlock, []string, []string, error) {
+func xlsxParseSheet(ctx context.Context, s Host, o *ooxml, part, name string, styles *xlsxStyles) ([]sdk.DocBlock, []string, []string, error) {
 	var trunc, warns []string
 
-	used, err := xlsxUsedSharedStrings(ctx, o, part, s.budget)
+	used, err := xlsxUsedSharedStrings(ctx, o, part, s.Budget())
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	shared, err := xlsxLoadSharedStrings(ctx, o, used, s.budget)
+	shared, err := xlsxLoadSharedStrings(ctx, o, used, s.Budget())
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -330,7 +330,7 @@ func xlsxParseSheet(ctx context.Context, s *Service, o *ooxml, part, name string
 				for len(cells) < col {
 					cells = append(cells, sdk.DocCell{})
 				}
-				cells = append(cells, sdk.DocCell{Text: truncCell(text, s.budget.MaxCellChars), Numeric: cellType == "" || cellType == "n"})
+				cells = append(cells, sdk.DocCell{Text: truncCell(text, s.Budget().MaxCellChars), Numeric: cellType == "" || cellType == "n"})
 				valStr.Reset()
 				inlineStr.Reset()
 			case "row":
@@ -364,10 +364,10 @@ func xlsxParseSheet(ctx context.Context, s *Service, o *ooxml, part, name string
 				if len(cells) > maxCols {
 					maxCols = len(cells)
 				}
-				if len(rows) >= s.budget.MaxTableRows {
+				if len(rows) >= s.Budget().MaxTableRows {
 					capped = true
 					trunc = append(trunc, fmt.Sprintf("rows:%d+/%d", len(rows), rowIdx+1))
-					warns = append(warns, fmt.Sprintf("工作表行数超出预算 %d,已截断", s.budget.MaxTableRows))
+					warns = append(warns, fmt.Sprintf("工作表行数超出预算 %d,已截断", s.Budget().MaxTableRows))
 					break
 				}
 				rowMap[rowIdx] = len(rows)
@@ -389,12 +389,12 @@ func xlsxParseSheet(ctx context.Context, s *Service, o *ooxml, part, name string
 		warns = append(warns, fmt.Sprintf("另有 %d 个单元格有公式但无缓存值(只列了前 %d 条)",
 			formulaMiss-maxFormulaWarns, maxFormulaWarns))
 	}
-	if maxCols > s.budget.MaxTableCols {
-		trunc = append(trunc, fmt.Sprintf("cols:%d/%d", s.budget.MaxTableCols, maxCols))
-		warns = append(warns, fmt.Sprintf("工作表列数 %d 超出预算 %d,已截断", maxCols, s.budget.MaxTableCols))
+	if maxCols > s.Budget().MaxTableCols {
+		trunc = append(trunc, fmt.Sprintf("cols:%d/%d", s.Budget().MaxTableCols, maxCols))
+		warns = append(warns, fmt.Sprintf("工作表列数 %d 超出预算 %d,已截断", maxCols, s.Budget().MaxTableCols))
 		for i := range rows {
-			if len(rows[i]) > s.budget.MaxTableCols {
-				rows[i] = rows[i][:s.budget.MaxTableCols]
+			if len(rows[i]) > s.Budget().MaxTableCols {
+				rows[i] = rows[i][:s.Budget().MaxTableCols]
 			}
 		}
 	}

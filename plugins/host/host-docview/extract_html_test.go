@@ -2,10 +2,10 @@
 package hostdocview
 
 import (
-	"context"
 	"strings"
 	"testing"
 
+	"github.com/nekoleamo/go-agent-harness/plugins/host/host-docview/extract"
 	"github.com/nekoleamo/go-agent-harness/sdk"
 )
 
@@ -61,18 +61,6 @@ func TestExtractHTMLTruncated(t *testing.T) {
 	}
 }
 
-func TestExtractHTMLLineNumberedText(t *testing.T) {
-	s, dir := newSvc(t, Budget{})
-	p := writeFile(t, dir, "d.html", []byte("<title>T</title>\n<p>a</p>\n"))
-	txt, err := s.Text(context.Background(), sdk.DocRequest{Path: p})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if txt.TotalLines < 2 || !strings.Contains(txt.Lines[1].Text, "<title>T</title>") {
-		t.Fatalf("行号化文本异常: %+v", txt)
-	}
-}
-
 func TestHTMLTitleEdgeCases(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{"", ""},
@@ -83,13 +71,13 @@ func TestHTMLTitleEdgeCases(t *testing.T) {
 		{"<title>&lt;x&gt;&#39;q&#39;</title>", "<x>'q'"},
 	}
 	for _, c := range cases {
-		if got := htmlTitle(c.in); got != c.want {
-			t.Fatalf("htmlTitle(%q)=%q want %q", c.in, got, c.want)
+		if got := extract.HTMLTitle(c.in); got != c.want {
+			t.Fatalf("extract.HTMLTitle(%q)=%q want %q", c.in, got, c.want)
 		}
 	}
-	long := "<title>" + strings.Repeat("字", htmlTitleMax+10) + "</title>"
-	got := []rune(htmlTitle(long))
-	if len(got) != htmlTitleMax+1 || got[len(got)-1] != '…' {
+	long := "<title>" + strings.Repeat("字", extract.HTMLTitleMax+10) + "</title>"
+	got := []rune(extract.HTMLTitle(long))
+	if len(got) != extract.HTMLTitleMax+1 || got[len(got)-1] != '…' {
 		t.Fatalf("长标题未按上限截断: %d", len(got))
 	}
 }

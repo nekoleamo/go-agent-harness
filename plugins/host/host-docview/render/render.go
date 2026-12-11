@@ -1,6 +1,6 @@
 // 块模型 → 行号化 Markdown(headless CLI + 模型工具共用)。
 // 单一实现避免三端各写一套文本渲染;呈现端(TUI/Web)不走这里,直接读块模型。
-package hostdocview
+package render
 
 import (
 	"fmt"
@@ -11,7 +11,7 @@ import (
 )
 
 // renderLines 把块模型摊平为文本行(不含行号)。
-func renderLines(v *sdk.DocView) []string {
+func lines(v *sdk.DocView) []string {
 	var out []string
 	for i := range v.Blocks {
 		b := &v.Blocks[i]
@@ -24,14 +24,14 @@ func renderLines(v *sdk.DocView) []string {
 			if lvl > 6 {
 				lvl = 6
 			}
-			out = append(out, strings.Repeat("#", lvl)+" "+blockText(b))
+			out = append(out, strings.Repeat("#", lvl)+" "+textOf(b))
 		case sdk.DocBlockParagraph:
-			out = append(out, strings.Split(blockText(b), "\n")...)
+			out = append(out, strings.Split(textOf(b), "\n")...)
 		case sdk.DocBlockList:
 			indent := strings.Repeat("  ", maxInt(b.Level, 0))
-			out = append(out, indent+"- "+blockText(b))
+			out = append(out, indent+"- "+textOf(b))
 		case sdk.DocBlockQuote:
-			for _, l := range strings.Split(blockText(b), "\n") {
+			for _, l := range strings.Split(textOf(b), "\n") {
 				out = append(out, "> "+l)
 			}
 		case sdk.DocBlockCode:
@@ -39,7 +39,7 @@ func renderLines(v *sdk.DocView) []string {
 			out = append(out, strings.Split(b.Text, "\n")...)
 			out = append(out, "```")
 		case sdk.DocBlockTable:
-			out = append(out, renderTableMarkdown(b)...)
+			out = append(out, tableMarkdown(b)...)
 		case sdk.DocBlockImage:
 			name := ""
 			id := ""
@@ -68,7 +68,7 @@ func renderLines(v *sdk.DocView) []string {
 		case sdk.DocBlockUnsupported:
 			out = append(out, "> 不支持:"+b.Text)
 		default:
-			if t := blockText(b); t != "" {
+			if t := textOf(b); t != "" {
 				out = append(out, t)
 			}
 		}
@@ -80,7 +80,7 @@ func renderLines(v *sdk.DocView) []string {
 }
 
 // renderTableMarkdown 表格 → Markdown 表(列宽不做补齐,交给呈现端)。
-func renderTableMarkdown(b *sdk.DocBlock) []string {
+func tableMarkdown(b *sdk.DocBlock) []string {
 	cols := len(b.Head)
 	for _, r := range b.Rows {
 		n := 0
@@ -129,7 +129,7 @@ func renderTableMarkdown(b *sdk.DocBlock) []string {
 }
 
 // blockText 块纯文本:优先 Runs 拼合(富文本端补标记),否则 Text。
-func blockText(b *sdk.DocBlock) string {
+func textOf(b *sdk.DocBlock) string {
 	if len(b.Runs) == 0 {
 		return strings.ReplaceAll(b.Text, "\r\n", "\n")
 	}
@@ -154,8 +154,8 @@ func blockText(b *sdk.DocBlock) string {
 }
 
 // renderDocText 摊平 + 单行截断 + offset/limit 分页 + 输出字节预算。
-func renderDocText(v *sdk.DocView, req sdk.DocRequest, b Budget) *sdk.DocText {
-	raw := renderLines(v)
+func DocText(v *sdk.DocView, req sdk.DocRequest, b budget.Budget) *sdk.DocText {
+	raw := lines(v)
 	out := &sdk.DocText{Path: v.Path, Format: v.Format, Offset: req.Offset, TotalLines: len(raw), Meta: v.Meta}
 
 	// 单行字符上限(超长行截断并标记,防单行撑爆预算)

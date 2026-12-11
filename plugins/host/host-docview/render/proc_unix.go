@@ -1,6 +1,6 @@
 //go:build unix
 
-package hostdocview
+package render
 
 import (
 	"os/exec"

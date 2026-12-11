@@ -4,7 +4,7 @@
 // 这里只留一层**薄适配**:把 docview 的 Budget 映射成 ooxml.Limit、把容器错误翻译成
 // sdk.ErrDocParse / ErrDocTooLarge,并保留原有的小写方法名 —— 十几处抽取器里的调用点
 // 一个字都不用改(改名会在 8000 行里制造一堆无意义 diff,而它们并不是这次要动的东西)。
-package hostdocview
+package extract
 
 import (
 	"archive/zip"
