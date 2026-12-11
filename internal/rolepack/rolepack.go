@@ -167,6 +167,25 @@ func exportAt(id string, now time.Time) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// missingDeclaredSkills 声明的技能里本机解析不到的那些(包里私有 ∪ 共享库)。
+//
+// 共享库用 skills.Shared().Exists —— 与 host-roles 判可见性用的是同一个入口
+// (两处各写一份"存在性"判定,迟早出现"导入说缺、面板说在"的分裂)。
+func missingDeclaredSkills(declared, own []string) []string {
+	have := make(map[string]bool, len(own))
+	for _, n := range own {
+		have[n] = true
+	}
+	var out []string
+	for _, want := range declared {
+		if have[want] || skills.Shared().Exists(want) {
+			continue
+		}
+		out = append(out, want)
+	}
+	return out
+}
+
 type packEntry struct {
 	name string
 	data []byte
@@ -300,6 +319,13 @@ func Import(data []byte, opts ImportOptions) (ImportResult, error) {
 			return ImportResult{}, fmt.Errorf("角色包里的模板 %s 超上限:%d 字节 > %d 字节(本机写入同样会拒)",
 				a.name, len(a.body), roles.MaxTemplateBytes)
 		}
+	}
+	// role.yaml 声明的技能必须**在包里或共享库里存在**:否则用户切换角色后才发现
+	// "挂了个不存在的技能",而那时错误已经离开现场(挂载是软失败,提示很容易被忽略)。
+	// 以前这条只在测试里用本地重实现验,生产代码不校验 —— 那种"契约"其实不成立。
+	if missing := missingDeclaredSkills(spec.Skills, skillNames(st.skills)); len(missing) > 0 {
+		return ImportResult{}, fmt.Errorf("角色包声明的技能在本机解析不到: %s(包里没有、共享技能库里也没有)",
+			strings.Join(missing, "、"))
 	}
 	for _, a := range st.recipes {
 		if err := roles.ValidateRecipeName(a.name); err != nil {

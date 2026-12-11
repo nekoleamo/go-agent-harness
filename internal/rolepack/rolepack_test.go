@@ -93,7 +93,9 @@ func validManifest(id string) string {
 }
 
 const validDef = "name: 分享角色\nidentity: 你是分享角色\nmodel: role-model\nthinking: low\n" +
-	"tools_exclude:\n  - tool-x\napproval: strict\nsandbox: read-only\nskills:\n  - skill-a\nskills_inherit: true\nexclude_global: true\n"
+	"tools_exclude:\n  - tool-x\napproval: strict\nsandbox: read-only\n" +
+	// skills 不放进来:夹具包不带技能目录,声明了就会撞"悬空技能"校验(那条是故意的)。
+	"skills_inherit: true\nexclude_global: true\n"
 
 // TestExportImportRoundTrip 导出→删→导入:定义、规则正文、私有技能三样都要回来。
 func TestExportImportRoundTrip(t *testing.T) {
@@ -357,7 +359,7 @@ func TestImportTargetOccupiedByFile(t *testing.T) {
 	t.Setenv("GAH_HOME", home)
 	pack := zipOf(t, [][2]string{
 		{ManifestName, validManifest("alpha")}, {roles.FileName, validDef},
-		{roles.AgentsName, "规则\n"},
+		{roles.AgentsName, "规则\n"}, {skillEntry("skill-a"), "---\nname: skill-a\ndescription: 技能甲\n---\n\n甲正文\n"},
 	})
 	if err := os.MkdirAll(roles.Path(), 0o755); err != nil {
 		t.Fatal(err)
@@ -431,7 +433,11 @@ func TestImportAcceptsAllKnownKeys(t *testing.T) {
 		"sandbox: read-only",
 		"",
 	}, "\n")
-	pack := zipOf(t, [][2]string{{ManifestName, validManifest("alpha")}, {roles.FileName, full}})
+	// 声明了 skills 就必须有对应技能(悬空声明会被拒绝 —— 这条是产品口径,不是夹具的事)
+	pack := zipOf(t, [][2]string{
+		{ManifestName, validManifest("alpha")}, {roles.FileName, full},
+		{skillEntry("skill-a"), "---\nname: skill-a\ndescription: 技能甲\n---\n\n甲正文\n"},
+	})
 	if _, err := Import(pack, ImportOptions{}); err != nil {
 		t.Fatalf("全字段定义应能导入:%v", err)
 	}
@@ -581,5 +587,25 @@ func TestExportRejectsOversizePack(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "角色包过大") || !strings.Contains(err.Error(), ".xlsx") {
 		t.Fatalf("报错要点名是哪些成员撑大的: %v", err)
+	}
+}
+
+// TestImportRejectsDanglingSkills 声明了本机解析不到的技能 ⇒ 导入直接失败(不静默挂空)。
+// 反向验证(做过):去掉 Import 里 missingDeclaredSkills 那道判断 ⇒ 本条红
+// (包里没带 skill-a、共享库也没有,却"导入成功",用户切换角色后才发现挂了个空气)。
+func TestImportRejectsDanglingSkills(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("GAH_HOME", home)
+	def := "name: 悬空\ndescription: 缺技能\nidentity: 你是悬空\nskills:\n  - ghost-skill\n"
+	pack := zipOf(t, [][2]string{{ManifestName, validManifest("ghost")}, {roles.FileName, def}})
+	_, err := Import(pack, ImportOptions{})
+	if err == nil {
+		t.Fatal("悬空技能声明应被拒绝")
+	}
+	if !strings.Contains(err.Error(), "ghost-skill") {
+		t.Fatalf("报错要点名缺哪个技能: %v", err)
+	}
+	if _, gerr := (roles.Store{}).Get("ghost"); gerr == nil {
+		t.Fatal("被拒绝的包不许落地")
 	}
 }

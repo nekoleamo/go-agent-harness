@@ -259,6 +259,11 @@ func TestPluginUnloadMatrix(t *testing.T) {
 		{ID: "llm-openai-compat", Enabled: &off},
 		{ID: "llm-anthropic-compat", Enabled: &off}, // 避免矩阵测试打真实 Anthropic API
 		{ID: "llm-mock", Enabled: &on},
+		// 2026-12-11:base 样板默认停用 host-schedule,而下面 leaves 里有它 —— 显式装回,
+		// 否则 mgr.Unload("host-schedule") 命中 "实例不存在" 直接空返回:
+		// 既没验依赖序,也没验 BlockedByLoaded(tool-schedule 需要 ctx.schedule)那条。
+		{ID: "host-schedule", Enabled: &on},
+		{ID: "tool-schedule", Enabled: &on},
 	})
 	if err := c.Provide("system.registry", reg); err != nil {
 		t.Fatal(err)
@@ -307,7 +312,9 @@ func TestPluginUnloadMatrix(t *testing.T) {
 	// NOND-W4 后 host-schedule 依赖 host-agent-loop → 必须先于 agent-loop 卸)。
 	// 注:2026-12-11 起 base 样板默认不装配 host-schedule(定时计划停用),本用例的树是**显式叠加**
 	// 它的 —— 保留这条是为了守住「按需装回时插拔仍安全」(BlockedByLoaded:tool-schedule 需要 ctx.schedule)。
-	leaves := []string{"policy-guard", "tool-shell", "host-roles", "host-skills", "mcp-bridge", "host-schedule", "host-agent-loop",
+	// 顺序 = 依赖序:tool-schedule 依赖 ctx.schedule(host-schedule 提供),必须先卸它 ——
+	// 这行顺序正是 BlockedByLoaded 的验证点(反过来会被拒绝,见上一条断言)。
+	leaves := []string{"policy-guard", "tool-shell", "host-roles", "host-skills", "mcp-bridge", "tool-schedule", "host-schedule", "host-agent-loop",
 		"host-plugin-manager", "host-session-summary", "host-cwd-sessions", "tool-doc", "host-docview",
 		"token-compress", "host-bridge", "host-jobs", "host-fanout"}
 	for _, id := range leaves {
