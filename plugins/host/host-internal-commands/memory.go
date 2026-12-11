@@ -39,6 +39,8 @@ func (h *Host) cmdMemory(args []string) (string, error) {
 		return h.memoryExtract(ms, rest)
 	case "prune":
 		return h.memoryPrune(rest)
+	case "history":
+		return h.memoryHistory(rest)
 	case "status":
 		// 显式 status 子命令:没有它的话 `/memory status` 会掉到 default 分支,被当成
 		// 「用户要记的内容」写进记忆 —— 一个看起来成功、实际记了句 "status" 的静默失效。
@@ -295,7 +297,7 @@ func (h *Host) memoryStatus(ms sdk.MemoryService) (string, error) {
 			cand = fmt.Sprintf(",待确认候选 %d 条(上限 %d;今日已提 %d/%d)", used, limit, today, todayLimit)
 		}
 	}
-	return fmt.Sprintf("记忆:%s;用户级 %d 条,本项目 %d 条%s;注入预算 %d 字节%s%s%s%s%s\n  /memory status     本页概览(含最近一次自动调取)\n  /memory add <内容>  记住一条\n  /memory list       看全部(新的在前)\n  /memory rm <序号>  删一条\n  /memory rm --from <会话>  按来源整段删\n  /memory on|off     开/关注入\n  /memory propose <内容>  提一条候选(确认后才进上下文)\n  /memory candidates / accept <序号> / accept-all / reject <序号>\n  /memory list --kind <类型> --auto --stale <天数>  过滤(自动写入的一眼可辨)\n  /memory prune [天数]  清理会话检索库(默认保留 180 天;结论层记忆不动)\n  /memory extract status  自动提取状态(该能力已下线:本构建不接大模型)",
+	return fmt.Sprintf("记忆:%s;用户级 %d 条,本项目 %d 条%s;注入预算 %d 字节%s%s%s%s%s\n  /memory status     本页概览(含最近一次自动调取)\n  /memory add <内容>  记住一条\n  /memory list       看全部(新的在前)\n  /memory rm <序号>  删一条\n  /memory rm --from <会话>  按来源整段删\n  /memory on|off     开/关注入\n  /memory propose <内容>  提一条候选(确认后才进上下文)\n  /memory candidates / accept <序号> / accept-all / reject <序号>\n  /memory list --kind <类型> --auto --stale <天数>  过滤(自动写入的一眼可辨)\n  /memory history    看历史语料(只读,来源:mnemo 历史库)\n  /memory prune [天数]  清理会话检索库(默认保留 180 天;结论层记忆不动)\n  /memory extract status  自动提取状态(该能力已下线:本构建不接大模型)",
 		onoff(ms.Enabled()), len(ms.List()), len(h.memoryProjectLines(ms)), cand, ms.Budget(),
 		retrieveStatusLine(ms), ledgerStatusLine(ms), extractStatusLine(ms), failTriggerStatusLine(ms), toolStatsLine(ms)), nil
 }
@@ -406,6 +408,42 @@ func (h *Host) memoryExtract(ms sdk.MemoryService, arg string) (string, error) {
 	default:
 		return "", errString("用法:/memory extract status|off(自动提取已下线,on 不再可用)")
 	}
+}
+
+// memoryHistory `/memory history`:看从旧库导入的历史语料(**只读**,不参与注入/候选/回流)。
+//
+// 为什么单独一个子命令而不是混进 list:两者的生命周期与权限完全不同 ——
+// gah 结论层可写可删、会进上下文;历史语料只读、只当检索语料。混在一起列,
+// 用户删一条"记忆"时会不知道删掉的是哪一类。
+func (h *Host) memoryHistory(arg string) (string, error) {
+	st, err := memostore.OpenRead()
+	if err != nil {
+		return "还没有会话/历史语料(记忆库未建立)", nil
+	}
+	defer st.Close()
+	notes, err := st.History().List(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(arg), "--project")), 50)
+	if err != nil {
+		return "", errString("读历史语料失败: " + err.Error())
+	}
+	if len(notes) == 0 {
+		return "历史语料为空(没有从旧库导入的笔记)", nil
+	}
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "历史语料 %d 条(来源:%s;**只读**,不进上下文、不参与候选/回填)\n", len(notes), memostore.SourceHistory)
+	for i, n := range notes {
+		fmt.Fprintf(&sb, "  %d. [%s] %s · %s\n", i+1, n.Source, n.Kind, clipLine(n.Text, 80))
+	}
+	return sb.String(), nil
+}
+
+// clipLine 单行截断(列表展示用)。
+func clipLine(s string, max int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	r := []rune(s)
+	if len(r) > max {
+		return string(r[:max]) + "…"
+	}
+	return s
 }
 
 // memoryPrune `/memory prune [天数]`:清理会话检索库里的旧会话(结论层记忆不动)。

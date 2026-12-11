@@ -13,6 +13,7 @@ package memostore
 import (
 	"errors"
 	"fmt"
+	"time"
 )
 
 // ErrHistoryReadOnly 历史语料(notes)只读。
@@ -24,6 +25,10 @@ type HistoryNotes struct{ st *Store }
 // History 打开历史笔记的读面(只读句柄才能拿到)。
 func (s *Store) History() *HistoryNotes { return &HistoryNotes{st: s} }
 
+// SourceHistory 历史语料的来源标记:任何展示历史笔记的地方都必须带上它,
+// 否则用户在同一个「记忆」界面上分不出"我确认过的结论"与"从旧库导进来的语料"。
+const SourceHistory = "mnemo 历史库"
+
 // Note 一条历史笔记(只列 gah 展示需要的字段)。
 type Note struct {
 	ID        int64
@@ -32,6 +37,7 @@ type Note struct {
 	State     string
 	Text      string
 	CreatedAt int64
+	Source    string // 恒为 SourceHistory(字段存在是为了让序列化出去的结果自带出处)
 }
 
 // List 列出历史笔记(按时间倒序;limit<=0 = 200)。
@@ -58,6 +64,7 @@ func (h *HistoryNotes) List(projectKey string, limit int) ([]Note, error) {
 		if err := rows.Scan(&n.ID, &n.Project, &n.Kind, &n.State, &n.Text, &n.CreatedAt); err != nil {
 			return nil, err
 		}
+		n.Source = SourceHistory
 		out = append(out, n)
 	}
 	return out, rows.Err()
@@ -74,4 +81,20 @@ func (h *HistoryNotes) Add(_, _, _ string) error {
 // Delete 删历史笔记 —— 同样恒失败(历史语料的生命周期由 prune 统一管)。
 func (h *HistoryNotes) Delete(_ int64) error {
 	return fmt.Errorf("%w(清理历史语料请用 /memory prune)", ErrHistoryReadOnly)
+}
+
+// InsertHistoryNoteForTest 测试专用:往 notes 表塞一条历史语料(模拟"从旧库导入")。
+//
+// 生产代码**没有**这条路径(D14:结论层唯一事实源是 md/jsonl,notes 只读);
+// 它存在是因为"导入"这件事本身还没有实现,而展示层与只读边界需要可测。
+func InsertHistoryNoteForTest(s *Store, project, kind, text string) (int64, error) {
+	if s == nil || s.db == nil {
+		return 0, errors.New("InsertHistoryNoteForTest: 空句柄")
+	}
+	res, err := s.db.W().Exec(`INSERT INTO notes (project, scope, kind, state, text, created_at, updated_at)
+		VALUES (?1,'repo',?2,'accepted',?3, ?4, ?4)`, project, kind, text, time.Now().UnixMilli())
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
 }

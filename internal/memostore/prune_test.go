@@ -2,7 +2,10 @@
 package memostore
 
 import (
+	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -80,5 +83,79 @@ func TestHistoryNotesReadOnly(t *testing.T) {
 	}
 	if st.Size() <= 0 {
 		t.Fatal("Size() 应报出库文件大小")
+	}
+}
+
+// TestPortableAfterCopy 便携纪律:整个数据根拷到另一个路径后,记忆仍可读。
+// (库文件里不能有任何绝对路径;这条正是"拷走换机还能用"的那个承诺。)
+func TestPortableAfterCopy(t *testing.T) {
+	st := tStore(t)
+	if err := st.EnsureSource(SourceID, ""); err != nil {
+		t.Fatal(err)
+	}
+	now := mnemoapi.NowMS()
+	if err := st.UpsertSession(mnemoapi.SessionRow{ID: "p", SourceID: SourceID, StartedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.InsertEvents([]mnemoapi.EventRow{{SessionID: "p", TS: now, Role: "user", Kind: "user/message", Text: "便携性探针 omega"}}); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Dir(Path()) // $GAH_HOME/memory
+
+	// 拷到新根下的同名位置(模拟换机/搬目录)
+	newHome := t.TempDir()
+	dst := filepath.Join(newHome, "memory")
+	if err := copyTree(src, dst); err != nil {
+		t.Fatalf("拷贝数据根: %v", err)
+	}
+	t.Setenv("GAH_HOME", newHome)
+	st2, err := OpenRead()
+	if err != nil {
+		t.Fatalf("新根下只读打开: %v", err)
+	}
+	defer st2.Close()
+	hits, err := st2.Recall(context.Background(), "omega", 5)
+	if err != nil || len(hits) == 0 {
+		t.Fatalf("搬目录后召回失败: hits=%d err=%v", len(hits), err)
+	}
+}
+
+func copyTree(src, dst string) error {
+	return filepath.Walk(src, func(p string, fi os.FileInfo, err error) error {
+		if err != nil || fi.IsDir() {
+			return err
+		}
+		rel, rerr := filepath.Rel(src, p)
+		if rerr != nil {
+			return rerr
+		}
+		out := filepath.Join(dst, rel)
+		b, rerr := os.ReadFile(p)
+		if rerr != nil {
+			return rerr
+		}
+		if rerr := os.MkdirAll(filepath.Dir(out), 0o755); rerr != nil {
+			return rerr
+		}
+		return os.WriteFile(out, b, 0o644)
+	})
+}
+
+// TestHistoryNotesCarrySource 双源可分辨:历史笔记的每条都带来源标记。
+// 反向验证(做过):把 List 里那行 n.Source = SourceHistory 去掉 ⇒ 本条红。
+func TestHistoryNotesCarrySource(t *testing.T) {
+	st := tStore(t)
+	if _, err := InsertHistoryNoteForTest(st, "proj", "decision", "历史里的一条结论"); err != nil {
+		t.Fatalf("造历史笔记: %v", err)
+	}
+	notes, err := st.History().List("", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(notes) != 1 {
+		t.Fatalf("应读到 1 条历史笔记: %d", len(notes))
+	}
+	if notes[0].Source != SourceHistory {
+		t.Fatalf("历史笔记必须带来源标记(否则与 gah 结论层分不清): %+v", notes[0])
 	}
 }

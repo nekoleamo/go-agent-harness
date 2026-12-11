@@ -223,6 +223,7 @@ func (h *Host) specs() []sdk.CommandSpec {
 						{Value: "reject", Desc: "丢弃一条候选(按序号)"},
 						{Value: "accept-all", Desc: "全部转正"},
 						{Value: "reject-all", Desc: "清空候选池"},
+						{Value: "history", Desc: "看历史语料(只读,带来源)"},
 						{Value: "prune", Desc: "清理会话检索库(默认保留 180 天)"},
 						{Value: "extract", Desc: "自动提取状态(该能力已下线)"},
 					}
@@ -250,6 +251,9 @@ func (h *Host) specs() []sdk.CommandSpec {
 
 					case "prune":
 						return []string{"[保留天数]"}
+
+					case "history":
+						return []string{"--project <key>?"}
 					case "scope":
 						return []string{"<一句话:这个文件收什么> | --clear"}
 					case "probe":

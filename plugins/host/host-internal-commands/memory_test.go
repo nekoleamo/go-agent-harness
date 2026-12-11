@@ -919,3 +919,50 @@ func TestCmdMemoryPrune(t *testing.T) {
 		t.Fatalf("应报清理条数: %s", out)
 	}
 }
+
+// TestCmdMemoryHistory 历史语料命令面:空库明说、有内容时每条带来源标记。
+// (双源可分辨的命令面证据:来源标记必须出现在输出里,不能只存在于结构体字段。)
+func TestCmdMemoryHistory(t *testing.T) {
+	h := memHost(t)
+	out, err := h.cmdMemory([]string{"history"})
+	if err != nil {
+		t.Fatalf("空库 history 不该报错: %v", err)
+	}
+	// 库还没建立 or 建了但没语料:两种都要明说,不能回空串
+	if !strings.Contains(out, "历史语料为空") && !strings.Contains(out, "记忆库未建立") {
+		t.Fatalf("空库应明说: %s", out)
+	}
+	// 造一条历史笔记(只读语料)
+	st, err := memostore.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.History().List("", 1); err != nil { // 触发一次读面(库已建)
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	st2, err := memostore.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := memostoreOpenRawInsert(st2); err != nil {
+		t.Fatal(err)
+	}
+	_ = st2.Close()
+
+	out, err = h.cmdMemory([]string{"history"})
+	if err != nil {
+		t.Fatalf("history: %v", err)
+	}
+	if !strings.Contains(out, memostore.SourceHistory) || !strings.Contains(out, "只读") {
+		t.Fatalf("每条历史语料都要带来源标记: %s", out)
+	}
+}
+
+// memostoreOpenRawInsert 直接往 notes 表塞一条历史笔记(模拟"从旧库导入")。
+// 生产代码没有这条路径 —— 这正是 D14 的只读边界;测试需要它来造夹具。
+func memostoreOpenRawInsert(st *memostore.Store) (int64, error) {
+	return memostore.InsertHistoryNoteForTest(st, "proj", "decision", "历史里的一条结论")
+}
