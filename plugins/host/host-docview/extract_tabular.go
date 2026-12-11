@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/nekoleamo/go-agent-harness/plugins/host/host-docview/budget"
 	"github.com/nekoleamo/go-agent-harness/sdk"
 )
 
@@ -146,7 +147,7 @@ func extractTabular(_ context.Context, s *Service, abs string, fi os.FileInfo, r
 
 func truncCell(s string, max int) string {
 	s = strings.ReplaceAll(s, "\r\n", "\n")
-	t, cut := truncText(s, max)
+	t, cut := budget.TruncText(s, max)
 	if cut {
 		return t + "…"
 	}

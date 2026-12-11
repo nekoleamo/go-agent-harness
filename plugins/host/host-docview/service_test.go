@@ -298,7 +298,7 @@ func TestRenderDocTextBlocks(t *testing.T) {
 	}
 	// 单行超限 → 截断标记
 	tx2 := renderDocText(&sdk.DocView{Blocks: []sdk.DocBlock{{Kind: sdk.DocBlockParagraph, Text: strings.Repeat("x", 100)}}},
-		sdk.DocRequest{}, Budget{MaxLineChars: 10}.withDefaults())
+		sdk.DocRequest{}, Budget{MaxLineChars: 10}.WithDefaults())
 	if !tx2.TruncatedByBytes || !strings.Contains(tx2.Lines[0].Text, "已截断") {
 		t.Fatalf("超长行应截断标记: %+v", tx2.Lines[0])
 	}

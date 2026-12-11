@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/nekoleamo/go-agent-harness/internal/kernelsandbox"
+	"github.com/nekoleamo/go-agent-harness/plugins/host/host-docview/budget"
 	"github.com/nekoleamo/go-agent-harness/sdk"
 )
 
@@ -322,7 +323,7 @@ func runExternal(ctx context.Context, cacheDir, bin string, args ...string) erro
 	cmd.WaitDelay = 3 * time.Second
 	var buf strings.Builder
 	// 输出封顶:损坏文档可让转换器狂刷日志,只保留尾部一条错误信息所需量
-	lim := &limitedBuilder{b: &buf, limit: converterOutputLimit}
+	lim := budget.NewLimitedBuilder(&buf, budget.ConverterOutputLimit)
 	cmd.Stdout = lim
 	cmd.Stderr = lim
 	err := cmd.Run()

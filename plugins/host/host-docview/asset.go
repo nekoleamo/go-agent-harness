@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/nekoleamo/go-agent-harness/plugins/host/host-docview/budget"
 	"github.com/nekoleamo/go-agent-harness/sdk"
 )
 
@@ -40,12 +41,12 @@ func (s *Service) openAsset(_ context.Context, ref assetRef) (io.ReadCloser, str
 	if err != nil {
 		return nil, "", fmt.Errorf("%w: 打开容器失败: %v", sdk.ErrDocParse, err)
 	}
-	zb := newZipBudget(s.budget)
+	zb := budget.NewZipGuard(s.budget)
 	for _, f := range zr.File {
 		if f.Name != ref.part {
 			continue
 		}
-		if err := zb.check(f.Name, int64(f.UncompressedSize64), int64(f.CompressedSize64)); err != nil {
+		if err := zb.Check(f.Name, int64(f.UncompressedSize64), int64(f.CompressedSize64)); err != nil {
 			_ = zr.Close()
 			return nil, "", err
 		}
@@ -57,7 +58,7 @@ func (s *Service) openAsset(_ context.Context, ref assetRef) (io.ReadCloser, str
 		// 声明尺寸不可信:与 ooxml.reader 同口径对实际读取封顶(声明+1),
 		// 畸形 deflate 流不得无限膨胀后再进内存。
 		limit := int64(f.UncompressedSize64) + 1
-		return &assetReader{rc: &limitedReadCloser{rc: rc, lr: io.LimitReader(rc, limit)}, zr: zr}, ref.mime, nil
+		return &assetReader{rc: budget.NewLimitedReadCloser(rc, limit), zr: zr}, ref.mime, nil
 	}
 	_ = zr.Close()
 	return nil, "", fmt.Errorf("%w: 容器中不存在资产 %s", sdk.ErrDocUnsupported, ref.part)

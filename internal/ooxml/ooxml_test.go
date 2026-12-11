@@ -42,13 +42,13 @@ func bigLimit() Limit {
 	return Limit{MaxPart: 1 << 20, MaxTotal: 8 << 20, MaxRatio: 1000}
 }
 
-const contentTypesXML = `<?xml version="1.0" encoding="UTF-8"?>
+const ctFixtureXML = `<?xml version="1.0" encoding="UTF-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="xml" ContentType="application/xml"/>
 <Override PartName="/xl/workbook.xml" ContentType="application/vnd.ms-excel.sheet.main+xml"/>
 </Types>`
 
-const rootRelsXML = `<?xml version="1.0" encoding="UTF-8"?>
+const rootRelsFixture = `<?xml version="1.0" encoding="UTF-8"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
 <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.com" TargetMode="External"/>
@@ -57,8 +57,8 @@ const rootRelsXML = `<?xml version="1.0" encoding="UTF-8"?>
 // TestOpenReadAndResolve 基本读取 + content types + 主部件 + 关系(含外部目标)。
 func TestOpenReadAndResolve(t *testing.T) {
 	p := mkzip(t, [][2]string{
-		{"[Content_Types].xml", contentTypesXML},
-		{"_rels/.rels", rootRelsXML},
+		{"[Content_Types].xml", ctFixtureXML},
+		{"_rels/.rels", rootRelsFixture},
 		{"xl/workbook.xml", "<workbook/>"},
 	})
 	pkg, err := Open(p, bigLimit())
@@ -106,7 +106,7 @@ func TestOpenReadAndResolve(t *testing.T) {
 // TestBudgetRejects 三道预算:单 part / 膨胀比 / 累计。
 func TestBudgetRejects(t *testing.T) {
 	p := mkzip(t, [][2]string{
-		{"[Content_Types].xml", contentTypesXML},
+		{"[Content_Types].xml", ctFixtureXML},
 		{"xl/workbook.xml", strings.Repeat("x", 4096)},
 	})
 	// 单 part 上限:把上限压到 1 KiB
@@ -122,7 +122,7 @@ func TestBudgetRejects(t *testing.T) {
 	}
 	// 膨胀比:1 MiB 以上的高压缩部件(重复字符压缩比极大)
 	big := strings.Repeat("a", 2<<20)
-	p2 := mkzip(t, [][2]string{{"[Content_Types].xml", contentTypesXML}, {"xl/big.bin", big}})
+	p2 := mkzip(t, [][2]string{{"[Content_Types].xml", ctFixtureXML}, {"xl/big.bin", big}})
 	_, err = Open(p2, Limit{MaxPart: 8 << 20, MaxTotal: 32 << 20, MaxRatio: 2})
 	if !errors.As(err, &tl) || !strings.Contains(err.Error(), "膨胀比") {
 		t.Fatalf("膨胀比应报 TooLargeError: %v", err)
@@ -147,7 +147,7 @@ func TestAddWarningDedupeCap(t *testing.T) {
 
 // TestImageDimsMissing 图片部件不存在/不是图片:报错而非瞎猜尺寸。
 func TestImageDimsMissing(t *testing.T) {
-	p := mkzip(t, [][2]string{{"[Content_Types].xml", contentTypesXML}, {"word/media/x.txt", "not an image"}})
+	p := mkzip(t, [][2]string{{"[Content_Types].xml", ctFixtureXML}, {"word/media/x.txt", "not an image"}})
 	pkg, err := Open(p, bigLimit())
 	if err != nil {
 		t.Fatal(err)

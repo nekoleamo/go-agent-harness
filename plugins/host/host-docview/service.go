@@ -151,7 +151,7 @@ func New(o Options) *Service {
 	s := &Service{
 		sb:     o.Sandbox,
 		res:    NewResolver(o.Sandbox, o.Home),
-		budget: o.Budget.withDefaults(),
+		budget: o.Budget.WithDefaults(),
 		cache:  newDocCache(32, 64<<20),
 		log:    o.Logger,
 		assets: map[string]assetRef{},
@@ -230,7 +230,7 @@ func (s *Service) applyData(data map[string]any) {
 	if n, ok := num("timeout_seconds"); ok && n > 0 {
 		s.budget.Timeout = time.Duration(n) * time.Second
 	}
-	s.budget = s.budget.withDefaults()
+	s.budget = s.budget.WithDefaults()
 	// D6-2:外部转换器开关(默认关闭;仅在显式 data.external_converters=true 时启用)
 	if v, ok := data["external_converters"]; ok {
 		switch b := v.(type) {

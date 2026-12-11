@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/nekoleamo/go-agent-harness/plugins/host/host-docview/budget"
 	"github.com/nekoleamo/go-agent-harness/sdk"
 )
 
@@ -160,7 +161,7 @@ func renderDocText(v *sdk.DocView, req sdk.DocRequest, b Budget) *sdk.DocText {
 	// 单行字符上限(超长行截断并标记,防单行撑爆预算)
 	lines := make([]string, len(raw))
 	for i, l := range raw {
-		if t, cut := truncText(l, b.MaxLineChars); cut {
+		if t, cut := budget.TruncText(l, b.MaxLineChars); cut {
 			lines[i] = t + "…(本行已截断)"
 			out.TruncatedByBytes = true
 		} else {
