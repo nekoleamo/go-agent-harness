@@ -63,6 +63,12 @@ type RoleSpec struct {
 	AGENTSBytes int    `json:"agents_bytes"`
 	// OwnSkills 角色私有目录 roles/<id>/skills/ 下发现的技能名(只读挂载,始终生效)。
 	OwnSkills []string `json:"own_skills,omitempty"`
+	// Templates 角色目录 roles/<id>/templates/ 下的模板与主数据文件名(服务派生,不落 role.yaml)。
+	// 只给清单:模板多半是二进制(xlsx/docx),正文让工具按路径去读,不给模型灌 base64。
+	Templates []string `json:"templates,omitempty"`
+	// Recipes 角色目录 roles/<id>/recipes/ 下的 Starlark 配方名(不带 .star;服务派生,不落盘)。
+	// 与 Templates 同一口径:系统提示只列名字与一句话,正文由 read_recipe 按需取。
+	Recipes []string `json:"recipes,omitempty"`
 	// EffectiveSkills 切换到这个角色后**实际可见**的技能名(由服务派生,不落盘;UI 展示用)。
 	EffectiveSkills []string `json:"effective_skills,omitempty"`
 	// Seed 该角色是否来自预置 seed(仅展示:预置同样可改可删)。

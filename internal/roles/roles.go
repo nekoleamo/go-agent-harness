@@ -289,6 +289,13 @@ func (s Store) get(id string, withBody bool) (sdk.RoleSpec, error) {
 		spec.AGENTSBytes = int(fi.Size())
 	}
 	spec.OwnSkills = ownSkills(dir)
+	// 两类随包数据(P1-1d):只派生名字,不读正文 —— 与 OwnSkills 同一口径(服务派生、不落 role.yaml)。
+	if names, err := ListTemplates(id); err == nil {
+		spec.Templates = names
+	}
+	if names, err := ListRecipes(id); err == nil {
+		spec.Recipes = names
+	}
 	if _, err := os.Stat(filepath.Join(dir, SeedVersionName)); err == nil {
 		spec.Seed = true
 	}

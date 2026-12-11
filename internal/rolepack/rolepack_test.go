@@ -441,7 +441,9 @@ func TestImportAcceptsAllKnownKeys(t *testing.T) {
 		ExcludeGlobal: true, Skills: []string{"skill-a"}, SkillsSet: true, SkillsInherit: true,
 		Model: "role-model", Thinking: "low", ToolsExclude: []string{"tool-x"},
 		Approval: "strict", Sandbox: "read-only"}
+	// 派生字段(目录里发现的:规则正文/私有技能/模板/配方/预置标记)不来自 role.yaml,比较前清零
 	got.AGENTS, got.AGENTSBytes, got.OwnSkills, got.Seed = "", 0, nil, false
+	got.Templates, got.Recipes = nil, nil
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("逐字段对比:\n得到 %+v\n期望 %+v", got, want)
 	}

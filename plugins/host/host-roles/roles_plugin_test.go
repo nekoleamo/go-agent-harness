@@ -5,6 +5,7 @@ package hostroles
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/nekoleamo/go-agent-harness/core/ctx"
 	"github.com/nekoleamo/go-agent-harness/core/event"
+	"github.com/nekoleamo/go-agent-harness/internal/roles"
 	"github.com/nekoleamo/go-agent-harness/plugins/host/host-commands"
 	"github.com/nekoleamo/go-agent-harness/plugins/host/host-skills"
 	"github.com/nekoleamo/go-agent-harness/plugins/host/host-system-prompt"
@@ -857,4 +859,79 @@ func (m *memRegistry) Get(name string) (sdk.ToolDefinition, bool) {
 }
 func (m *memRegistry) Execute(context.Context, string, string) (*sdk.ToolResult, error) {
 	return &sdk.ToolResult{Content: "{}"}, nil
+}
+
+// TestRoleAssetsIndexAndRead 领域包的两类随包数据(P1-1d)：系统提示只给清单，
+// 正文按需经 read_recipe 取；模板给路径（file_read 在 workspace-write 档下读不到数据根，
+// 所以 read_role 必须把绝对路径交出来）。
+func TestRoleAssetsIndexAndRead(t *testing.T) {
+	h := newHarness(t, false)
+	spec := sdk.RoleSpec{ID: "packrole", Name: "包头角色", Identity: "你是包头角色。"}
+	st := roles.Store{}
+	if err := st.Create(spec, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := roles.SaveRecipe("packrole", "assemble", []byte("result = 1\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := roles.SaveTemplate("packrole", "模板.md", []byte("# 标题\n")); err != nil {
+		t.Fatal(err)
+	}
+	h.svc.Refresh()
+	if err := h.svc.Use("packrole"); err != nil {
+		t.Fatal(err)
+	}
+	h.svc.Refresh()
+
+	text := h.systemText()
+	if !strings.Contains(text, "领域包:") || !strings.Contains(text, "assemble") || !strings.Contains(text, "模板.md") {
+		t.Fatalf("身份槽应带领域包清单(只给名字):\n%s", text)
+	}
+	if strings.Contains(text, "result = 1") {
+		t.Fatal("配方正文不该进系统提示(按需读)")
+	}
+
+	// read_recipe:正文按需取
+	out, err := h.tools.Execute(context.Background(), "read_recipe", `{"name":"assemble"}`)
+	if err != nil {
+		t.Fatalf("read_recipe 执行失败: %v", err)
+	}
+	if !strings.Contains(fmt.Sprint(out), "result = 1") {
+		t.Fatalf("read_recipe 应回正文:%v", out)
+	}
+	// 坏名字/不存在:结构化错误 + 可操作提示(不回空、不静默)
+	out, err = h.tools.Execute(context.Background(), "read_recipe", `{"name":"nope"}`)
+	if err != nil {
+		t.Fatalf("不存在应是结构化回执而不是硬错: %v", err)
+	}
+	if !strings.Contains(fmt.Sprint(out), "read_role") {
+		t.Fatalf("回执要指向 read_role 的 recipes 列表:%v", out)
+	}
+
+	// read_role:带模板(名字+路径+字节)与配方名
+	out, err = h.tools.Execute(context.Background(), "read_role", `{"id":"packrole"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	blob := fmt.Sprint(out)
+	if !strings.Contains(blob, "assemble") || !strings.Contains(blob, roles.TemplatesPath("packrole")) {
+		t.Fatalf("read_role 应给出配方名与模板绝对路径:%v", out)
+	}
+}
+
+// TestRoleAssetsAbsentNoNoise 没有领域包的角色,系统提示不该多出空段落。
+func TestRoleAssetsAbsentNoNoise(t *testing.T) {
+	h := newHarness(t, false)
+	st := roles.Store{}
+	if err := st.Create(sdk.RoleSpec{ID: "plain", Name: "普通", Identity: "你是普通角色。"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	h.svc.Refresh()
+	if err := h.svc.Use("plain"); err != nil {
+		t.Fatal(err)
+	}
+	h.svc.Refresh()
+	if text := h.systemText(); strings.Contains(text, "领域包:") {
+		t.Fatalf("没有配方/模板时不该出现空段落:\n%s", text)
+	}
 }

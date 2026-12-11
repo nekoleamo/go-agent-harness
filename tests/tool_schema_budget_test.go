@@ -40,19 +40,22 @@ import (
 //     压成一次调用 —— 每次往返都要重发**全部**工具 schema 与累积历史,4 题问卷省下的
 //     远超 940 字节;单题老形状一字未改(向后兼容)。
 //     同批:描述与字段说明按体积门要求做了两轮瘦身(ask_user_question 初版 +1580 → +940)。
+//   - 2026-12-11(P1-1d):新增 read_recipe(领域包配方按需读,+484 字节)。为什么值得:配方正文
+//     是代码,逐轮塞进系统提示的代价远大于按需读一次;而 file_read 在 workspace-write 档下**读不到**
+//     $GAH_HOME/roles/**(沙箱只放行工作区),所以必须有这条受控读路径。基线 17588 → 18072。
 //   - 2026-12-11:host-schedule / tool-schedule 退出默认装配(定时计划整体停用)⇒ 从本门
 //     的固定清单移除,基线按实测 19273 → 17588(那 1685 字节是 tool-schedule 的 schema,
 //     停用后它不再每轮随固定前缀发出)。判据仍是「每轮都发的东西不许悄悄变大」。
-const toolSchemaBudgetBytes = 17588
+const toolSchemaBudgetBytes = 18072
 
 // windows 上多一个 powershell 工具(NOND-W1b;POSIX 没有等价执行器,所以 macOS/Linux 的
 // 基线里没有它)。2026-10-24 实测:Windows 合计 18920 = 18333 + powershell 586(+ 逗号 1)。
 // 2026-11-01:随 macOS/Linux 基线 +940,Windows 基线同步 18920 → 19860。
-// 2026-12-11:随上面那次移除同步 19860 → 18175(+587 不变)。
+// 2026-12-11:随上面那次移除同步 19860 → 18175(+587 不变);再随 read_recipe 同步 18175 → 18659。
 // 这条门此前只在 macOS/Linux 上量过 —— Windows CI 因此一直红在 18920 vs 18333。
 func toolSchemaBudget() int {
 	if runtime.GOOS == "windows" {
-		return 18175
+		return 18659
 	}
 	return toolSchemaBudgetBytes
 }

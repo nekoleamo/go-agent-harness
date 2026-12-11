@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -64,6 +65,7 @@ func (p *Plugin) Start(c sdk.Ctx, m *sdk.Manifest) (sdk.Disposer, error) {
 	// 只读工具:模型可自查“我现在是谁”,但没有任何写工具(见包注释的安全边界)。
 	d1 := tools.Register(&listRoles{svc: svc})
 	d2 := tools.Register(&readRole{svc: svc})
+	d2b := tools.Register(&readRecipe{svc: svc}) // 领域包配方按需读(正文不进系统提示)
 	// 身份槽片段:紧接固定引导渲染(Content 每轮求值 → 切换后下一轮即生效)。
 	d3 := sp.AddSection(sdk.SystemPromptSection{
 		Name:    "当前角色",
@@ -85,7 +87,7 @@ func (p *Plugin) Start(c sdk.Ctx, m *sdk.Manifest) (sdk.Disposer, error) {
 	// 本订阅只改**本回合请求**里的字段,磁盘与会话状态一律不动。
 	d5 := c.Subscribe(sdk.EventLLMPreRequest, svc.onLLMPreRequest)
 
-	disposers := []sdk.Disposer{d1, d2, d3, d4, d4b, d5}
+	disposers := []sdk.Disposer{d1, d2, d2b, d3, d4, d4b, d5}
 
 	// 按**会话**过滤技能/工具(第一百一十六批):判定函数拿 ctx 取该会话的角色,
 	// 而不是读全局当前角色 —— 页签 A 排除的工具不该出现在页签 B 的工具列表里
@@ -483,6 +485,19 @@ func (s *Service) BlockText() string {
 		sb.WriteString("\n工作规则:\n")
 		sb.WriteString(body)
 		sb.WriteString("\n")
+	}
+	// 领域包:只给「有哪些」,正文按需取(配方 read_recipe、模板按路径用文件工具)。
+	// 为什么不整段塞进提示:配方是代码、模板是二进制,逐轮重发的代价远大于按需读一次。
+	if len(spec.Recipes) > 0 || len(spec.Templates) > 0 {
+		sb.WriteString("\n领域包:")
+		if len(spec.Recipes) > 0 {
+			sb.WriteString("\n- 配方 " + strconv.Itoa(len(spec.Recipes)) + " 个(先用 read_recipe 取全文,再用 workflow 工具跑):" +
+				strings.Join(topN(spec.Recipes, 12), ", "))
+		}
+		if len(spec.Templates) > 0 {
+			sb.WriteString("\n- 模板 " + strconv.Itoa(len(spec.Templates)) + " 个(按 read_role 给出的路径用文件工具读):" +
+				strings.Join(topN(spec.Templates, 12), ", "))
+		}
 	}
 	sb.WriteString("\n(角色设定;与本轮用户指令或项目规则冲突时,以后者为准)")
 	text, cut := roles.Shrink(sb.String())
