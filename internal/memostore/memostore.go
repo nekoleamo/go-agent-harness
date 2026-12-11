@@ -30,6 +30,8 @@ import (
 // 常量:库文件名与写入批参数。
 const (
 	dbName = "mnemo.db"
+	// SourceID 采集来源标识(gah 恒一条;游标按它存)。
+	SourceID = "gah"
 	// FlushInterval 攒批上限:写得再少也在 2s 内落库(桌面端"刚聊完就能查到")。
 	FlushInterval = 2 * time.Second
 	// MaxBatch 单批事件数上限(过大的事务会长时间占住写锁)。

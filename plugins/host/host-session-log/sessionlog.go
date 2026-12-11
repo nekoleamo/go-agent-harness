@@ -38,12 +38,17 @@ func (p *Plugin) Start(c sdk.Ctx, m *sdk.Manifest) (sdk.Disposer, error) {
 	}
 	lg := newLog(path)
 	lg.ctx = c
+	// 记忆库写时直通 + 首启导入(4c/4g):只在有落盘路径的会话上生效。
+	mf := newMemofeed(func(msg string) { c.Logger().Info("记忆库: " + msg) })
+	lg.feed = mf
+	mf.backfillOnce(sessionsDir())
 	if err := c.Provide("ctx.sessions", lg); err != nil {
 		return nil, err
 	}
 	// 多会话并行的实例注册表(同一 ctx:新实例要靠它广播自己的会话事件)。
 	// 独立于 ctx.sessions 单例 —— 单例的 SetPath/Load 是「切换」语义,不能并发用。
 	logsReg := NewLogs(c)
+	logsReg.feed = mf
 	if err := c.Provide("ctx.sessionLogs", logsReg); err != nil {
 		return nil, err
 	}
@@ -57,7 +62,7 @@ func (p *Plugin) Start(c sdk.Ctx, m *sdk.Manifest) (sdk.Disposer, error) {
 		}
 		return nil
 	})
-	return func() { dw(); lg.Close(); logsReg.CloseAll() }, nil
+	return func() { dw(); lg.Close(); logsReg.CloseAll(); mf.Close() }, nil
 }
 
 // Log 是会话日志实现。事件并发追加,jsonl 落盘(按项目 key 一个文件)。
@@ -75,8 +80,9 @@ type Log struct {
 	// 使「每个会话一个事件流」对订阅方可见。主会话单例为空,事件名仍是 session/event。
 	id               string
 	ctx              sdk.Ctx
-	historyLimit     int // -1 禁止 / 0 全部 / N>0 最近 N 条
-	budget           int // 投影字符预算(0 = 关闭压缩;由 token-compress 注册时设置)
+	feed             *memofeed // 记忆库写时直通(nil = 未启用)
+	historyLimit     int       // -1 禁止 / 0 全部 / N>0 最近 N 条
+	budget           int       // 投影字符预算(0 = 关闭压缩;由 token-compress 注册时设置)
 	compressor       sdk.SessionCompressor
 	compressedUntil  int // 已被摘要覆盖的 events 索引水位(-1 = 未压缩)
 	window           int // 当前模型上下文窗口(token;0 = 未知;经 usage/window 事件下发)
@@ -298,6 +304,11 @@ func (l *Log) appendLocked(ev sdk.SessionEvent) (sdk.SessionEvent, error) {
 		line, jerr := json.Marshal(ev)
 		if jerr == nil {
 			_, jerr = l.file.Write(append(line, '\n'))
+			if jerr == nil && l.feed != nil {
+				// 喂给记忆库的是**刚落盘的这一行字节**:入库文本与文件文本同源。
+				// 它只做一次内存入队(memofeed.feed),绝不在这里做磁盘 I/O 或等锁。
+				l.feed.feed(l.path, line)
+			}
 		}
 		return ev, jerr
 	}

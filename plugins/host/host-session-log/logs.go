@@ -25,6 +25,7 @@ type Logs struct {
 	mu     sync.Mutex
 	byPath map[string]*logEntry
 	ctx    sdk.Ctx
+	feed   *memofeed // 记忆库写时直通(与主实例共用同一个写入器)
 }
 
 // NewLogs 建注册表(需 ctx:新实例要靠它广播会话事件)。
@@ -48,6 +49,7 @@ func (r *Logs) Acquire(path, id string) (sdk.SessionLog, error) {
 	lg := newLog("")
 	lg.ctx = r.ctx
 	lg.id = id
+	lg.feed = r.feed
 	if err := lg.Load(path); err != nil {
 		return nil, err
 	}
