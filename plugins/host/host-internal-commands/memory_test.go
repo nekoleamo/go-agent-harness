@@ -959,10 +959,50 @@ func TestCmdMemoryHistory(t *testing.T) {
 	if !strings.Contains(out, memostore.SourceHistory) || !strings.Contains(out, "只读") {
 		t.Fatalf("每条历史语料都要带来源标记: %s", out)
 	}
+	// --project 过滤:只列该项目的语料(参数解析分支)
+	out, err = h.cmdMemory([]string{"history", "--project", "proj"})
+	if err != nil {
+		t.Fatalf("history --project: %v", err)
+	}
+	if !strings.Contains(out, memostore.SourceHistory) {
+		t.Fatalf("按项目过滤后仍要带来源: %s", out)
+	}
+	// 长正文要截断(列表一屏能看完);截断标记是"…",不是静默砍掉
+	st3, err := memostore.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := memostore.InsertHistoryNoteForTest(st3, "proj", "decision", strings.Repeat("长", 200)); err != nil {
+		t.Fatal(err)
+	}
+	_ = st3.Close()
+	out, err = h.cmdMemory([]string{"history"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "…") {
+		t.Fatalf("长正文应截断并标 …: %s", out)
+	}
 }
 
 // memostoreOpenRawInsert 直接往 notes 表塞一条历史笔记(模拟"从旧库导入")。
 // 生产代码没有这条路径 —— 这正是 D14 的只读边界;测试需要它来造夹具。
 func memostoreOpenRawInsert(st *memostore.Store) (int64, error) {
 	return memostore.InsertHistoryNoteForTest(st, "proj", "decision", "历史里的一条结论")
+}
+
+// TestCmdMemoryPruneOpenFailure 库打不开时 prune/history 都要显式报错(不静默当"无需清理")。
+func TestCmdMemoryPruneOpenFailure(t *testing.T) {
+	h := memHost(t)
+	t.Setenv("GAH_HOME", "/dev/null/nope")
+	if _, err := h.cmdMemory([]string{"prune"}); err == nil {
+		t.Fatal("库打不开时 prune 应报错")
+	}
+	out, err := h.cmdMemory([]string{"history"})
+	if err != nil {
+		t.Fatalf("history 在库打不开时应给说明而不是错误: %v", err)
+	}
+	if !strings.Contains(out, "未建立") && !strings.Contains(out, "为空") {
+		t.Fatalf("应明说没有历史语料: %s", out)
+	}
 }
