@@ -10,6 +10,7 @@ package hosttooloffload
 // (把结果切成碎片 = 让模型去猜被省略的部分)。
 
 import (
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/nekoleamo/go-agent-harness/core/ctx"
 	"github.com/nekoleamo/go-agent-harness/core/event"
+	"github.com/nekoleamo/go-agent-harness/plugins/host/host-tools"
 	"github.com/nekoleamo/go-agent-harness/sdk"
 )
 
@@ -173,4 +175,111 @@ func TestDefaultLimit(t *testing.T) {
 	if res := emit(t, c, "shell", strings.Repeat("a", defaultLimit+10)); res.Data == "" {
 		t.Fatal("超缺省预算应分流")
 	}
+}
+
+// TestResultPageTakesBackBytes 端到端:大结果被瘦身 → 原文落盘 → 按 offload_id 分页取回,
+// 拼接结果与工具原始输出**逐字节一致**。
+//
+// 反向验证:把订阅里的 store.Save 去掉(不落盘)⇒ 本用例红(取不到原文)。
+func TestResultPageTakesBackBytes(t *testing.T) {
+	c := newCtxWithTools(t)
+	if _, err := (&Plugin{}).Start(c, &sdk.Manifest{Data: map[string]any{"limit": minLimit}}); err != nil {
+		t.Fatal(err)
+	}
+	var tools sdk.ToolRegistry
+	if err := c.Inject("ctx.tools", &tools); err != nil {
+		t.Fatal(err)
+	}
+	orig := strings.Repeat("甲乙丙abc🙂\n", 800) // 远超 4000 字符预算
+	res := emit(t, c, "shell", orig)
+	if res.OffloadID == "" {
+		t.Fatal("超预算结果应带 offload_id(原文已落盘可取回)")
+	}
+	if !strings.Contains(res.Content, res.OffloadID) {
+		t.Fatalf("瘦身内容里应写明 offload_id:%s", res.Content)
+	}
+	var sb strings.Builder
+	off := 0
+	for i := 0; i < 50; i++ {
+		out, err := tools.Execute(t.Context(), "tool_result_page",
+			`{"offload_id":"`+res.OffloadID+`","offset":`+itoa(off)+`,"limit":3000}`)
+		if err != nil || out.Error != "" {
+			t.Fatalf("取回失败:%v %+v", err, out)
+		}
+		var page struct {
+			Content    string `json:"content"`
+			NextOffset int    `json:"next_offset"`
+			More       bool   `json:"more"`
+		}
+		if err := json.Unmarshal([]byte(out.Content), &page); err != nil {
+			t.Fatalf("回执不是 JSON:%v\n%s", err, out.Content)
+		}
+		sb.WriteString(page.Content)
+		if !page.More {
+			break
+		}
+		off = page.NextOffset
+	}
+	if got := sb.String(); got != orig {
+		t.Fatalf("取回内容与原始输出不一致(len %d vs %d)", len(got), len(orig))
+	}
+}
+
+// TestResultPageErrors 缺 id / 形态非法 / 已超期:都给可操作回执或硬错,不 panic、不静默。
+func TestResultPageErrors(t *testing.T) {
+	c := newCtxWithTools(t)
+	if _, err := (&Plugin{}).Start(c, &sdk.Manifest{Data: map[string]any{"limit": minLimit}}); err != nil {
+		t.Fatal(err)
+	}
+	var tools sdk.ToolRegistry
+	if err := c.Inject("ctx.tools", &tools); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := tools.Execute(t.Context(), "tool_result_page", `{}`); err == nil &&
+		!strings.Contains(res.Error, "缺 offload_id") {
+		t.Fatalf("缺 id 应报错:%+v", res)
+	}
+	res, err := tools.Execute(t.Context(), "tool_result_page", `{"offload_id":"nope"}`)
+	if err != nil || !strings.Contains(res.Content, "形态非法") {
+		t.Fatalf("非法 id 应给可操作回执:%+v %v", res, err)
+	}
+	res, err = tools.Execute(t.Context(), "tool_result_page", `{"offload_id":"`+strings.Repeat("f", 64)+`"}`)
+	if err != nil || !strings.Contains(res.Content, "取不到") {
+		t.Fatalf("不存在的 id 应给可操作回执:%+v %v", res, err)
+	}
+}
+
+// TestOffloadConfigCaps data.cache_max_bytes / cache_retain_days 落到缓存上(0 = 默认)。
+func TestOffloadConfigCaps(t *testing.T) {
+	c := newCtxWithTools(t)
+	if _, err := (&Plugin{}).Start(c, &sdk.Manifest{Data: map[string]any{
+		"limit": minLimit, "cache_max_bytes": 1024, "cache_retain_days": 1,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	res := emit(t, c, "shell", strings.Repeat("x", 5000))
+	if res.OffloadID != "" {
+		t.Fatal("超 cache_max_bytes 不该落盘")
+	}
+	if !strings.Contains(res.Content, "cache_note") {
+		t.Fatalf("没落盘要如实说明:%s", res.Content)
+	}
+	// 配置类型写错 = 显式报错(不静默用默认值)
+	if _, err := (&Plugin{}).Start(newCtx(t), &sdk.Manifest{Data: map[string]any{
+		"limit": minLimit, "cache_retain_days": "7d",
+	}}); err == nil {
+		t.Fatal("cache_retain_days 类型错应报错")
+	}
+}
+
+func itoa(n int) string { return fmt.Sprint(n) }
+
+// newCtxWithTools 装一份真实 host-tools(取回工具要注册进 ctx.tools)。
+func newCtxWithTools(t *testing.T) sdk.Ctx {
+	t.Helper()
+	c := newCtx(t)
+	if _, err := (&hosttools.Plugin{}).Start(c, &sdk.Manifest{}); err != nil {
+		t.Fatalf("host-tools Start: %v", err)
+	}
+	return c
 }

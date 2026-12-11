@@ -16,7 +16,11 @@ package hosttooloffload
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
+	"time"
 
 	"github.com/nekoleamo/go-agent-harness/internal/tooloffload"
 	"github.com/nekoleamo/go-agent-harness/sdk"
@@ -50,6 +54,10 @@ func (p *Plugin) Name() string { return "host-tool-offload" }
 type config struct {
 	limit int
 	skip  map[string]bool
+	// 原文缓存(P2-2a):保留期与单文件上限。0 = 用 internal/tooloffload 的默认值
+	// (7 天 / 8 MiB)。这两个数**只影响缓存**,不影响分流预算本身。
+	retainDays int
+	maxBytes   int
 }
 
 // Start 安装 post-execute 分流器。
@@ -62,7 +70,14 @@ func (p *Plugin) Start(c sdk.Ctx, m *sdk.Manifest) (sdk.Disposer, error) {
 		// 显式关掉:不订阅(而不是订阅后什么都不做 —— 少一条每工具都跑的空回调)。
 		return func() {}, nil
 	}
-	return c.Subscribe("tools/post-execute", func(ctx context.Context, ev *sdk.Event) error {
+	store := cfg.store()
+	// 取回入口(P2-2a):原文落了盘才谈得上"取回"。
+	var tools sdk.ToolRegistry
+	regDisposer := sdk.Disposer(func() {})
+	if err := c.Inject("ctx.tools", &tools); err == nil {
+		regDisposer = tools.Register(&resultPageTool{store: store})
+	}
+	subDisposer := c.Subscribe("tools/post-execute", func(ctx context.Context, ev *sdk.Event) error {
 		res, ok := ev.Payload.(*sdk.ToolResult)
 		if !ok || res == nil {
 			return nil // 别的形态的载荷:不是我们的面(不猜、不改)
@@ -73,14 +88,82 @@ func (p *Plugin) Start(c sdk.Ctx, m *sdk.Manifest) (sdk.Disposer, error) {
 		if cfg.skip[sdk.ToolNameFrom(ctx)] {
 			return nil
 		}
-		r := tooloffload.Split(res.Content, cfg.limit)
+		orig := res.Content
+		r := tooloffload.Split(orig, cfg.limit)
 		if !r.Trimmed {
 			return nil
 		}
 		res.Data = r.Data
 		res.Content = r.Visible
+		// 原文落盘 → 模型可以按 offload_id 分段取回**当时**那份原文。
+		// 超单文件上限则如实说"没缓存",不假装能取回。
+		id, err := store.Save(r.Data)
+		switch {
+		case err == nil:
+			res.OffloadID = id
+			res.Content = withOffloadNote(orig, r.Visible, id, cfg.limit)
+		case errors.Is(err, tooloffload.ErrTooLarge):
+			res.Content = tooloffload.MarkUncached(r.Visible, "原文太大,未缓存(请用更窄的取用范围重读)")
+		}
 		return nil
-	}), nil
+	})
+	return func() { subDisposer(); regDisposer() }, nil
+}
+
+// store 由配置构造原文缓存(目录固定经数据根派生,只有保留期/上限可配)。
+func (c config) store() tooloffload.Store {
+	s := tooloffload.Store{MaxBytes: c.maxBytes}
+	if c.retainDays > 0 {
+		s.Retain = time.Duration(c.retainDays) * 24 * time.Hour
+	}
+	return s
+}
+
+// resultPageTool 按 offload_id 分段取回原文(只读;不重跑工具 —— 重跑可能拿到不同的内容)。
+type resultPageTool struct{ store tooloffload.Store }
+
+func (t *resultPageTool) Definition() sdk.ToolDefinition {
+	return sdk.ToolDefinition{
+		Name: "tool_result_page",
+		Description: "按 offload_id 分段取回被省略的工具结果原文(与界面上看到的逐字节一致)。" +
+			"offload_id 在被瘦身的结果里(_offloaded.offload_id 或末尾一行)。offset/limit 以字符计,默认 4000。",
+		InputSchema: map[string]any{
+			"type":     "object",
+			"required": []any{"offload_id"},
+			"properties": map[string]any{
+				"offload_id": map[string]any{"type": "string", "description": "64 位十六进制 id(见结果里的 offload_id)"},
+				"offset":     map[string]any{"type": "integer", "description": "起始字符下标(默认 0)"},
+				"limit":      map[string]any{"type": "integer", "description": "本页字符数(默认 4000;上限 20000)"},
+			},
+		},
+		PathParamsDeclared: true, // offload_id 是缓存标识,不是文件路径
+	}
+}
+
+// maxPageLimit 单页上限(字符)。取 20000 = 分流预算本身:再大就等于把原文一次灌回上下文。
+const maxPageLimit = 20000
+
+func (t *resultPageTool) Execute(_ context.Context, args string) (any, error) {
+	var a struct {
+		ID     string `json:"offload_id"`
+		Offset int    `json:"offset"`
+		Limit  int    `json:"limit"`
+	}
+	if err := json.Unmarshal([]byte(args), &a); err != nil {
+		return nil, fmt.Errorf("tool_result_page: args: %w", err)
+	}
+	if strings.TrimSpace(a.ID) == "" {
+		return nil, fmt.Errorf("tool_result_page: 缺 offload_id(在被瘦身的结果里找 _offloaded.offload_id)")
+	}
+	if a.Limit > maxPageLimit {
+		a.Limit = maxPageLimit
+	}
+	page, err := t.store.Page(a.ID, a.Offset, a.Limit)
+	if err != nil {
+		// 取不到(超期清理/形态非法)给可操作回执,不当硬错误
+		return map[string]any{"error": err.Error()}, nil
+	}
+	return page, nil
 }
 
 // parseConfig 读 manifest data。类型写错**显式报错**:预算写错会让分流彻底不生效,
@@ -117,6 +200,20 @@ func parseConfig(m *sdk.Manifest) (config, error) {
 			cfg.skip[name] = true
 		}
 	}
+	if v, ok := m.Data["cache_retain_days"]; ok {
+		n, ok := toInt(v)
+		if !ok || n < 0 {
+			return cfg, fmt.Errorf("host-tool-offload: data.cache_retain_days 必须是非负整数(0 = 默认 7 天), got %T", v)
+		}
+		cfg.retainDays = n
+	}
+	if v, ok := m.Data["cache_max_bytes"]; ok {
+		n, ok := toInt(v)
+		if !ok || n < 0 {
+			return cfg, fmt.Errorf("host-tool-offload: data.cache_max_bytes 必须是非负整数(0 = 默认 8 MiB), got %T", v)
+		}
+		cfg.maxBytes = n
+	}
 	return cfg, nil
 }
 
@@ -131,4 +228,28 @@ func toInt(v any) (int, bool) {
 		return int(n), float64(int(n)) == n
 	}
 	return 0, false
+}
+
+// withOffloadNote 把 offload_id 注记进瘦身内容,并**保证注记后仍不超预算**。
+//
+// 为什么不是"注记完就算":预算是硬上限(它决定下一轮请求的大小),注记那几十个字符
+// 也是字符。做法是按超出量把预算缩回去重裁一次 —— 注记长度固定,两轮内必收敛。
+func withOffloadNote(orig, visible, id string, limit int) string {
+	annotated := tooloffload.Annotate(visible, id)
+	for i := 0; i < 2; i++ {
+		over := len([]rune(annotated)) - limit
+		if over <= 0 {
+			return annotated
+		}
+		budget := limit - over - 16 // 再留一点余量(JSON 序列化会让字段值长度与字符数不完全等长)
+		if budget < 1000 {
+			return annotated // 缩不动了:预算被注记吃掉大半时宁可略超,也不把结果切成碎片
+		}
+		r := tooloffload.Split(orig, budget)
+		if !r.Trimmed {
+			return annotated
+		}
+		annotated = tooloffload.Annotate(r.Visible, id)
+	}
+	return annotated
 }

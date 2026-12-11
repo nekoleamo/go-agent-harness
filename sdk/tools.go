@@ -162,6 +162,11 @@ type ToolResult struct {
 	Content string // 模型可见内容(序列化结果 JSON/文本;可被宿主瘦身,见 Data)
 	Error   string // 错误时非空;不中断 turn,原样回传模型
 
+	// OffloadID 原文的**磁盘缓存 id**(P2-2a):宿主把原文落进 $GAH_HOME/cache/offload/ 后
+	// 填在这里,模型可经 tool_result_page 分段取回,界面可用它做「取回原文」。
+	// 空 = 这份结果没有落盘(未超预算 / 超单文件上限 / 分流关掉)。
+	OffloadID string `json:"offload_id,omitempty"`
+
 	// Data 数据面:**完整原文**,只给界面与会话记录,**永不进模型上下文**。
 	//
 	// 为什么要有两个面(2026-10-23,借鉴 Octop 的 octop_ui artifact 旁路):一个工具
