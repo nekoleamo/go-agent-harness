@@ -2689,6 +2689,10 @@ async function loadSchedules(): Promise<void> {
       schedReady.value = false;
       return;
     }
+    // 非 503(网络抖动/宿主重启):**要让用户看见**,所以把段渲染出来并显示错误。
+    // 以前只记 schedErr、schedReady 保持 false —— 而错误文案在 v-if="schedReady" 里面,
+    // 于是"加载失败"这件事本身被整段隐藏(user 只会觉得"定时计划不见了")。
+    schedReady.value = true;
     schedErr.value = (e as Error).message;
   }
 }
@@ -3301,7 +3305,12 @@ watch(
     // scrollTop 归零,而导航高亮(activeSec)仍在上一段 —— 不滚过去就是用户报的
     // 「内容回滚到最上面、选项还选中着之前的」。activeSec 是组件级 ref,关开不丢。
     const target = props.focus ? (props.focus as string) : activeSec.value;
+    // 定位可能与**异步加载**赛跑:定时计划段要等 loadSchedules 才知道该不该渲染,
+    // 早一步 jumpTo 会静默跳过(段还没进 DOM)。所以等首轮加载落定后再定位一次。
     void nextTick(() => jumpTo(target, false));
+    if (props.focus) {
+      void Promise.allSettled([loadSchedules()]).then(() => nextTick(() => jumpTo(target, false)));
+    }
   },
 );
 // 定时跑完一轮(schedule/run SSE 帧)→ 刷新计划状态(上次运行/下次触发已变)

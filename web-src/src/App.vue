@@ -27,6 +27,7 @@ import {
   jobStateLabel,
   moveCard,
   newBoardLayout,
+  normalizeBoard,
   parseBoard,
   serializeBoard,
   toggleCard,
@@ -292,6 +293,10 @@ function readView(): ViewName {
   }
 }
 // readBoard 读看板布局(坏 JSON / 无痕模式 → 默认布局;新增卡片自动出现在尾部)
+//
+// 已知卡片集此刻还不可知(planReady 要等首次 /api/schedules),所以先按默认集读;
+// boardIds 一变就由下面的 watch 收敛并落盘 —— 否则布局里会一直留着 plan 卡,
+// 而"已隐藏 N/M"的分母用的是 boardIds,两边口径对不上。
 function readBoard(): BoardLayout {
   try {
     return parseBoard(localStorage.getItem('gah.board'))
@@ -563,9 +568,13 @@ async function refreshPlan(): Promise<void> {
       next: next ? fmtNextRun(next, now) : undefined,
       last: last || undefined,
     }
-  } catch {
-    planReady.value = false
-    planInfo.value = { total: 0, enabled: 0 } // 未装配定时计划(503):卡片整张退场,不留一个恒 0 的死入口
+  } catch (e) {
+    // 只有"本环境没装配定时计划"(503)才让卡片退场;其它错误(网络抖动/宿主重启)
+    // 保留上一次的状态并留着重试机会 —— 一次失败就永久退场等于把一次抖动当成能力缺失。
+    if ((e as { status?: number }).status === 503) {
+      planReady.value = false
+      planInfo.value = { total: 0, enabled: 0 }
+    }
   }
 }
 const boardInput = computed<BoardInput>(() => {
@@ -588,6 +597,13 @@ const boardInput = computed<BoardInput>(() => {
   }
 })
 const boardIds = computed<readonly string[]>(() => boardCardIds(planReady.value))
+// 卡片集变化(如定时计划退场)⇒ 布局跟着收敛:丢掉已消失的卡片、把新卡片补到尾部。
+// 不收敛的话 localStorage 里永远留着 plan 卡,而"已隐藏 N/M"的 M 是 boardIds.length。
+watch(
+  boardIds,
+  (ids) => saveBoard(normalizeBoard(board.value, ids)),
+  { immediate: true },
+)
 const boardList = computed(() => makeBoardCards(boardInput.value, boardIds.value))
 const boardVisible = computed(() => visibleCards(boardList.value, board.value))
 // —— S-P2-1 侧栏停靠区操作(全部经 dock.ts 的纯函数收敛,组件不自己算) ——
@@ -634,7 +650,7 @@ function onBoardToggle(id: string): void {
   saveBoard(toggleCard(board.value, id))
 }
 function onBoardReset(): void {
-  saveBoard(newBoardLayout())
+  saveBoard(newBoardLayout(boardIds.value))
 }
 // 后台任务徽标轮询(实时信号:运行中任务数;面板本身另有 3s 轮询)
 const schedTick = ref(0) // 定时计划运行信号(schedule/run 帧 → 设置面板重拉状态)

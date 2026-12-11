@@ -226,3 +226,23 @@ test('visibleCards:按布局排序并过滤隐藏项', () => {
     ['usage'],
   )
 })
+
+// 布局与卡片集**同口径**(审查 2026-12-11):卡片集变化时布局必须跟着收敛。
+//
+// 以前 App.vue 只按默认 BOARD_CARDS 持久化布局,而"已隐藏 N/M"的分母是 boardIds.length
+// —— 定时计划退场后 localStorage 里仍留着 plan 卡,分子分母来自两套集合。
+// 这里钉住"用 boardIds 收敛"这条:normalizeBoard(旧布局, 新 ids) 丢掉已消失的卡、
+// 新卡补到尾部、隐藏集合也不留幽灵。
+test('布局按当前卡片集收敛:消失的卡从 order/hidden 里去掉', () => {
+  const full = newBoardLayout([...BOARD_CARDS])
+  // 用户把 plan 藏起来过
+  full.hidden = ['plan']
+  const ids = boardCardIds(false) // 不含 plan
+  const got = normalizeBoard(full, ids)
+  assert.deepEqual(got.order, [...ids])
+  assert.deepEqual(got.hidden, [])
+  // 反过来:计划装回来(ids 变全量)⇒ plan 自动出现在尾部
+  const back = normalizeBoard(got, [...BOARD_CARDS])
+  assert.equal(back.order.includes('plan'), true)
+  assert.equal(back.order.length, BOARD_CARDS.length)
+})
