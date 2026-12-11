@@ -60,7 +60,14 @@ func OpenAt(path string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("打开记忆库 %s: %w", path, err)
 	}
-	return &Store{db: db, path: path}, nil
+	s := &Store{db: db, path: path}
+	// 内嵌口径是**开库即成立**的,不靠调用方记得调:索引裁剪(去 trgm)+ 零模型。
+	// 失败就关掉并报错 —— 一个"裁剪没成功但继续跑"的库会悄悄长出 19% 的额外体积。
+	if err := Slim(s); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("记忆库瘦身 %s: %w", path, err)
+	}
+	return s, nil
 }
 
 // OpenRead 只读打开:检索路径用它(不迁移、不建库;库不存在返回 sdk.ErrNoMemoryDB 包裹的 os.ErrNotExist)。
