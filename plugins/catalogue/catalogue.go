@@ -235,7 +235,7 @@ var All = map[string]Def{
 		// D 组文档预览(D0/D1):ctx.doc(sdk.DocService)——一个文档模型 + 四端呈现器;
 		// ctx.sandbox 可选注入(未装配则不限制读,单机 TUI/CLI 场景)
 		// ctx.commands:/preview 命令注册依赖启动顺序(拓扑保证 host-commands 先行)
-		Provides: []string{"ctx.doc"},
+		Provides: []string{"ctx.doc", "ctx.sheets"},
 		Requires: []string{"ctx.commands"}}, Bundle: "base"},
 	"host-bridge": {Factory: func() sdk.Plugin { return &hostbridge.Plugin{} }, Manifest: &sdk.Manifest{
 		ID: "host-bridge", Type: "host", APIVersion: ">=1.0,<2.0",

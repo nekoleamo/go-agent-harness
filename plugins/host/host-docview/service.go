@@ -44,6 +44,11 @@ func (p *Plugin) Start(c sdk.Ctx, m *sdk.Manifest) (sdk.Disposer, error) {
 	if err := c.Provide("ctx.doc", svc); err != nil {
 		return nil, err
 	}
+	// ctx.sheets(P3-3d):表格读写契约(sdk.SheetsService)。与 ctx.doc 同一实现主体 ——
+	// 读走预览管道(文本口径一致),写走 OOXML 写出子集。
+	if err := c.Provide("ctx.sheets", &Sheets{s: svc}); err != nil {
+		return nil, err
+	}
 	// /preview <路径>:发出 doc/open 意图事件,各端 UI(TUI/Web)订阅后本地打开预览
 	// (命令不解锁任何读写能力,仅表达意图;真实访问仍经各端自己的 resolver 策略)。
 	var cmds sdk.CommandRegistry
