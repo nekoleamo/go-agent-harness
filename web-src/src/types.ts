@@ -723,6 +723,10 @@ export interface RoleSpec {
   agents?: string
   agents_bytes: number
   own_skills?: string[] // 角色私有技能(roles/<id>/skills/,只增不减)
+  // 领域包的两类随包数据(P1-1d;服务端派生,不落 role.yaml):模板文件名(带扩展名)与
+  // 配方名(不带 .star)。正文按需取 —— 配方经 read_recipe,模板是文件按路径读。
+  templates?: string[]
+  recipes?: string[]
   effective_skills?: string[] // 切换后实际可见(服务端派生,只读展示)
   seed?: boolean // 来自预置 seed(同样可改可删)
   // group 场景分组(纯展示;空 = 不分组,面板收在「其它」一节)

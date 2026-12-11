@@ -628,6 +628,26 @@ const roleProblemList = computed(() => (roleProblems.value ?? []) as { id: strin
                     </div>
                   </div>
 
+                  <!-- 领域包(P1-1d):模板与配方随角色一起走。这里只**列出**——正文在文件系统里,
+                       配方由模型经 read_recipe 取、模板按路径交给文档/表格工具读；不给浏览器开写口。 -->
+                  <div
+                    v-if="roleDetail.templates?.length || roleDetail.recipes?.length"
+                    class="m-list"
+                    data-sec="role-domain-pack"
+                  >
+                    <p class="dim">
+                      领域包（随角色目录走；配方是 Starlark 编排，执行仍走 workflow 的沙箱与审批）
+                    </p>
+                    <div v-if="roleDetail.templates?.length" class="m-item">
+                      <span class="m-lab">模板 {{ roleDetail.templates!.length }} 个</span>
+                      <span class="dim grow">{{ roleDetail.templates!.join("、") }}</span>
+                    </div>
+                    <div v-if="roleDetail.recipes?.length" class="m-item">
+                      <span class="m-lab">配方 {{ roleDetail.recipes!.length }} 个</span>
+                      <span class="dim grow">{{ roleDetail.recipes!.join("、") }}</span>
+                    </div>
+                  </div>
+
                   <!-- 工具排除(第九十一批):默认全给,勾上 = 不给(模型看不见也调不动) -->
                   <h3 class="h">
                     工具
