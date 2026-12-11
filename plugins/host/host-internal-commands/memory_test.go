@@ -17,7 +17,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nekoleamo/mnemo/mnemoapi"
+
 	"github.com/nekoleamo/go-agent-harness/internal/memory"
+	"github.com/nekoleamo/go-agent-harness/internal/memostore"
 	"github.com/nekoleamo/go-agent-harness/internal/prefs"
 	"github.com/nekoleamo/go-agent-harness/plugins/host/host-cwd-sessions"
 	"github.com/nekoleamo/go-agent-harness/plugins/host/host-memory"
@@ -293,12 +296,14 @@ func TestCmdMemoryExtractToggle(t *testing.T) {
 	if !prefs.Load().MemoryExtractOff {
 		t.Fatal("off 应落到偏好位(跨端共享)")
 	}
-	out, err = h.cmdMemory([]string{"extract", "on"})
-	if err != nil || !strings.Contains(out, "已开启") {
-		t.Fatalf("extract on: %v(%s)", err, out)
+	// 2026-12 能力变更:自动提取已下线 —— on 必须**明确拒绝**并指到手工路径,
+	// 不能回一句"已开启"然后什么也不做(那是静默失效的教科书形态)。
+	if _, err := h.cmdMemory([]string{"extract", "on"}); err == nil ||
+		!strings.Contains(err.Error(), "已下线") {
+		t.Fatalf("extract on 应显式拒绝: %v", err)
 	}
-	if prefs.Load().MemoryExtractOff {
-		t.Fatal("on 应清掉偏好位")
+	if !prefs.Load().MemoryExtractOff {
+		t.Fatal("被拒绝的 on 不该改动偏好位")
 	}
 	// 裸 /memory extract = 状态
 	out, err = h.cmdMemory([]string{"extract"})
@@ -595,7 +600,8 @@ func TestMemoryCommandArgLevelHints(t *testing.T) {
 		"list":    "--kind",
 		"add":     "--project",
 		"rm":      "--from",
-		"extract": "on | off",
+		"extract": "status | off",
+		"prune":   "保留天数",
 		"propose": "候选内容",
 		"accept":  "候选序号",
 		"reject":  "候选序号",
@@ -868,3 +874,48 @@ type fakeScopeErr struct{ fakeMem }
 
 func (fakeScopeErr) ProjectScope() (string, error) { return "", errors.New("读不到") }
 func (fakeScopeErr) SetProjectScope(string) error  { return errors.New("读不到") }
+
+// —— 会话检索库的保留期(P4-4i) ——
+
+// TestCmdMemoryPrune 清理命令:空库显式回"无需清理",非法天数显式报错,正常清理报条数。
+func TestCmdMemoryPrune(t *testing.T) {
+	h := memHost(t)
+	// 空库:不是错误,但要明说"没有更早的会话"
+	out, err := h.cmdMemory([]string{"prune"})
+	if err != nil {
+		t.Fatalf("空库 prune 不该报错: %v", err)
+	}
+	if !strings.Contains(out, "无需清理") {
+		t.Fatalf("空库应显式说明: %s", out)
+	}
+	// 非法天数:显式报错(不静默用默认值)
+	if _, err := h.cmdMemory([]string{"prune", "abc"}); err == nil {
+		t.Fatal("非法天数应报错")
+	}
+	if _, err := h.cmdMemory([]string{"prune", "0"}); err == nil {
+		t.Fatal("0 天应报错(不允许一次清空)")
+	}
+	// 造一个 400 天前的会话 → 清理后报条数
+	st, err := memostore.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.EnsureSource(memostore.SourceID, ""); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-400 * 24 * time.Hour).UnixMilli()
+	if err := st.UpsertSession(mnemoapi.SessionRow{ID: "old", SourceID: memostore.SourceID, StartedAt: old}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.InsertEvents([]mnemoapi.EventRow{{SessionID: "old", TS: old, Role: "user", Kind: "user/message", Text: "很久以前的会话"}}); err != nil {
+		t.Fatal(err)
+	}
+	_ = st.Close()
+	out, err = h.cmdMemory([]string{"prune", "180"})
+	if err != nil {
+		t.Fatalf("prune: %v", err)
+	}
+	if !strings.Contains(out, "已清理 1 个会话") {
+		t.Fatalf("应报清理条数: %s", out)
+	}
+}

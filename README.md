@@ -174,9 +174,15 @@ gah doc <path> [--json|--md|--text] [--page N] [--sheet S] [--tree] [--depth N]
 | `/backup [dest]\|list\|restore <名>` | 整体备份与恢复 |
 | `/preview <路径>` · `/search <词>` · `/theme [名]` | 文档预览 / 会话内搜索 / 主题切换 |
 | `/export [path]` | 导出会话(`.html` = 自包含网页,否则 jsonl;Web/桌面端等价入口见侧栏 ⤓ 与顶栏「导出」) |
+| `/memory` | 记忆:概览 / `add` / `list` / `rm` / `propose` / `candidates` / `accept` / `prune [天数]` / `status` |
 | `/reload` · `/settings history N` · `/statusline` · `/notify` · `/help` | 热重载 / 历史条数 / 状态栏 / 系统通知 / 帮助 |
 
 > 输入 `!` 开头执行 shell 命令,走与模型工具同一条沙箱/审批管线。退出:`Ctrl+C` 连按两次。
+
+**能力变更(2026-12)**:记忆检索改为**内嵌引擎**(会话事件库在 `gah-data/memory/mnemo.db`,
+写时直通、零外部进程),由此关闭两项能力 —— `/memory extract`(自动提取:规则闸命中后花一次
+模型请求)**已下线**,`on` 会明确报错并指到 `/memory add`;`session_search` 不再线性扫 jsonl,
+改为查同一份索引(结果不再有"预算用尽"的截断,`truncated` 恒为 false)。
 
 ## 五、模型可用工具
 

@@ -173,9 +173,17 @@ Commands register into `ctx.commands` and work in TUI / Web / headless behind th
 | `/backup [dest]\|list\|restore <name>` | whole-home backup and restore |
 | `/preview <path>` · `/search <word>` · `/theme [name]` | document preview / in-session search / theme |
 | `/export [path]` | export the session (`.html` = self-contained page, otherwise jsonl; Web/desktop equivalent: sidebar ⤓ and the top-bar "Export") |
+| `/memory` | memory: overview / `add` / `list` / `rm` / `propose` / `candidates` / `accept` / `prune [days]` / `status` |
 | `/reload` · `/settings history N` · `/statusline` · `/notify` · `/help` | hot reload / history depth / status line / system notifications / help |
 
 > A leading `!` runs a shell command through the same sandbox and approval pipeline as model tools. To quit, press `Ctrl+C` twice.
+
+**Capability change (Dec 2026)**: session retrieval is now served by an **embedded engine**
+(session event store at `gah-data/memory/mnemo.db`, written through on append, no external
+process). Two capabilities are therefore closed: `/memory extract` (auto-extraction, one model
+request per rule hit) **is retired** — `on` now fails with an explicit message pointing at
+`/memory add`; and `session_search` no longer scans jsonl files linearly but queries the same
+index (results are no longer truncated by a scan budget: `truncated` is always false).
 
 ## 5. Model-facing tools
 

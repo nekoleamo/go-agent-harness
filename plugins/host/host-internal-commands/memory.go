@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/nekoleamo/go-agent-harness/internal/memory"
+	"github.com/nekoleamo/go-agent-harness/internal/memostore"
 	"github.com/nekoleamo/go-agent-harness/internal/prefs"
 	"github.com/nekoleamo/go-agent-harness/sdk"
 )
@@ -36,6 +37,8 @@ func (h *Host) cmdMemory(args []string) (string, error) {
 	switch sub {
 	case "extract":
 		return h.memoryExtract(ms, rest)
+	case "prune":
+		return h.memoryPrune(rest)
 	case "status":
 		// 显式 status 子命令:没有它的话 `/memory status` 会掉到 default 分支,被当成
 		// 「用户要记的内容」写进记忆 —— 一个看起来成功、实际记了句 "status" 的静默失效。
@@ -292,7 +295,7 @@ func (h *Host) memoryStatus(ms sdk.MemoryService) (string, error) {
 			cand = fmt.Sprintf(",待确认候选 %d 条(上限 %d;今日已提 %d/%d)", used, limit, today, todayLimit)
 		}
 	}
-	return fmt.Sprintf("记忆:%s;用户级 %d 条,本项目 %d 条%s;注入预算 %d 字节%s%s%s%s%s\n  /memory status     本页概览(含最近一次自动调取)\n  /memory add <内容>  记住一条\n  /memory list       看全部(新的在前)\n  /memory rm <序号>  删一条\n  /memory rm --from <会话>  按来源整段删\n  /memory on|off     开/关注入\n  /memory propose <内容>  提一条候选(确认后才进上下文)\n  /memory candidates / accept <序号> / accept-all / reject <序号>\n  /memory list --kind <类型> --auto --stale <天数>  过滤(自动写入的一眼可辨)\n  /memory extract on|off  开/关自动提取(规则闸命中才花一次小请求;状态用 /memory status)",
+	return fmt.Sprintf("记忆:%s;用户级 %d 条,本项目 %d 条%s;注入预算 %d 字节%s%s%s%s%s\n  /memory status     本页概览(含最近一次自动调取)\n  /memory add <内容>  记住一条\n  /memory list       看全部(新的在前)\n  /memory rm <序号>  删一条\n  /memory rm --from <会话>  按来源整段删\n  /memory on|off     开/关注入\n  /memory propose <内容>  提一条候选(确认后才进上下文)\n  /memory candidates / accept <序号> / accept-all / reject <序号>\n  /memory list --kind <类型> --auto --stale <天数>  过滤(自动写入的一眼可辨)\n  /memory prune [天数]  清理会话检索库(默认保留 180 天;结论层记忆不动)\n  /memory extract status  自动提取状态(该能力已下线:本构建不接大模型)",
 		onoff(ms.Enabled()), len(ms.List()), len(h.memoryProjectLines(ms)), cand, ms.Budget(),
 		retrieveStatusLine(ms), ledgerStatusLine(ms), extractStatusLine(ms), failTriggerStatusLine(ms), toolStatsLine(ms)), nil
 }
@@ -391,17 +394,44 @@ func (h *Host) memoryExtract(ms sdk.MemoryService, arg string) (string, error) {
 	}
 	switch strings.ToLower(strings.TrimSpace(arg)) {
 	case "on":
-		prefs.Update(func(p *prefs.Prefs) { p.MemoryExtractOff = false })
-		return "自动提取已开启:规则闸命中时每次收尾最多一次小请求(每日上限 " +
-			strconv.Itoa(memory.ExtractDailyLimit) + " 次)", nil
+		// 2026-12 能力变更:自动提取靠"规则闸命中后花一次小请求"产出记忆,
+		// 而本批把记忆检索改为内嵌引擎+恒 base 档(零模型)。留着这条只会让人以为
+		// 开了就有用 —— 明确拒绝,并指到手工路径。
+		return "", errString("自动提取已下线(本构建不接大模型):已被规则闸拦下的记忆请用 /memory add 手记,或 /memory propose 提候选")
 	case "off":
 		prefs.Update(func(p *prefs.Prefs) { p.MemoryExtractOff = true })
-		return "自动提取已关闭(已记下的记忆仍然生效;恢复用 /memory extract on)", nil
+		return "自动提取已关闭(该能力已下线,此开关不会再有任何效果;保留它是为了不让人以为它坏了)", nil
 	case "", "status":
 		return extractStatusText(es), nil
 	default:
-		return "", errString("用法:/memory extract on|off|status")
+		return "", errString("用法:/memory extract status|off(自动提取已下线,on 不再可用)")
 	}
+}
+
+// memoryPrune `/memory prune [天数]`:清理会话检索库里的旧会话(结论层记忆不动)。
+func (h *Host) memoryPrune(arg string) (string, error) {
+	days := 0 // 0 = 默认保留期(180 天)
+	if a := strings.TrimSpace(arg); a != "" {
+		n, err := strconv.Atoi(a)
+		if err != nil || n < 1 {
+			return "", errString("用法:/memory prune [保留天数](默认 180 天;只清会话检索库,不动 user.md/projects/*.md)")
+		}
+		days = n
+	}
+	st, err := memostore.Open()
+	if err != nil {
+		return "", errString("会话检索库打开失败: " + err.Error())
+	}
+	defer st.Close()
+	rep, err := st.Prune(days)
+	if err != nil {
+		return "", errString("清理失败: " + err.Error())
+	}
+	if rep.Sessions == 0 {
+		return fmt.Sprintf("会话检索库无需清理(保留期 %d 天,没有更早的会话)", rep.Days), nil
+	}
+	return fmt.Sprintf("已清理 %d 个会话 / %d 条事件(保留期 %d 天);结论层记忆(user.md、projects/*.md)未动",
+		rep.Sessions, rep.Events, rep.Days), nil
 }
 
 // extractStatusText 提取开关 + 最近一次提取的观测值 + 当日账本。

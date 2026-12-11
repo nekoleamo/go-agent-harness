@@ -1,0 +1,77 @@
+// history.go:历史语料的**只读**边界(D14 单一源归属)。
+//
+// 归属:结论记忆的单一事实源是 gah 自己的 user.md / projects/<key>.md / <key>.jsonl;
+// mnemo.db 里的 notes 表在 gah 这边**只读** —— 它装的是从旧库导入的历史笔记,
+// 只作检索语料,不参与 pending/accept、不参与注入挑选、不参与 export↔回流。
+//
+// 为什么要把"不能写"做成代码而不是约定:两边都叫"记忆",一个人改完 md 想"顺手同步进库"
+// 是最自然的动作,而那种双向写入会让 export 出来的东西再也分不清是自己写的还是导进来的
+// (回流时整段写回 user.md,历史笔记就混进了结论层)。所以写入方法**存在但返回错误**:
+// 它给的是一条能读懂的原因,而不是"方法不存在"这种要靠猜的信号。
+package memostore
+
+import (
+	"errors"
+	"fmt"
+)
+
+// ErrHistoryReadOnly 历史语料(notes)只读。
+var ErrHistoryReadOnly = errors.New("历史语料只读:gah 的结论记忆以 user.md/projects/*.md 为唯一事实源")
+
+// HistoryNotes 读侧的历史笔记(检索语料)。
+type HistoryNotes struct{ st *Store }
+
+// History 打开历史笔记的读面(只读句柄才能拿到)。
+func (s *Store) History() *HistoryNotes { return &HistoryNotes{st: s} }
+
+// Note 一条历史笔记(只列 gah 展示需要的字段)。
+type Note struct {
+	ID        int64
+	Project   string
+	Kind      string
+	State     string
+	Text      string
+	CreatedAt int64
+}
+
+// List 列出历史笔记(按时间倒序;limit<=0 = 200)。
+func (h *HistoryNotes) List(projectKey string, limit int) ([]Note, error) {
+	if limit <= 0 {
+		limit = 200
+	}
+	q := `SELECT id, COALESCE(project,''), COALESCE(kind,''), COALESCE(state,''), text, COALESCE(created_at,0)
+	      FROM notes`
+	var args []any
+	if projectKey != "" {
+		q += ` WHERE project = ?1`
+		args = append(args, projectKey)
+	}
+	q += fmt.Sprintf(` ORDER BY created_at DESC LIMIT %d`, limit)
+	rows, err := h.st.db.R().Query(q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]Note, 0, 16)
+	for rows.Next() {
+		var n Note
+		if err := rows.Scan(&n.ID, &n.Project, &n.Kind, &n.State, &n.Text, &n.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, rows.Err()
+}
+
+// Add 写历史笔记 —— **恒失败**,原因见包注释。
+//
+// 留着这个方法形态,是为了让"想写"的调用点拿到一条明确原因;直接不提供方法的话,
+// 下一个人会绕过本包去开写连接。
+func (h *HistoryNotes) Add(_, _, _ string) error {
+	return fmt.Errorf("%w(要记结论请用 /memory add,它写 projects/<key>.md)", ErrHistoryReadOnly)
+}
+
+// Delete 删历史笔记 —— 同样恒失败(历史语料的生命周期由 prune 统一管)。
+func (h *HistoryNotes) Delete(_ int64) error {
+	return fmt.Errorf("%w(清理历史语料请用 /memory prune)", ErrHistoryReadOnly)
+}

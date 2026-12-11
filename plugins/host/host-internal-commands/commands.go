@@ -223,7 +223,8 @@ func (h *Host) specs() []sdk.CommandSpec {
 						{Value: "reject", Desc: "丢弃一条候选(按序号)"},
 						{Value: "accept-all", Desc: "全部转正"},
 						{Value: "reject-all", Desc: "清空候选池"},
-						{Value: "extract", Desc: "自动提取开关(on|off)与状态"},
+						{Value: "prune", Desc: "清理会话检索库(默认保留 180 天)"},
+						{Value: "extract", Desc: "自动提取状态(该能力已下线)"},
 					}
 				}},
 				{FreeArgs: func(picked []string) []string {
@@ -245,7 +246,10 @@ func (h *Host) specs() []sdk.CommandSpec {
 					case "accept", "reject":
 						return []string{"<候选序号>"}
 					case "extract":
-						return []string{"on | off"}
+						return []string{"status | off"}
+
+					case "prune":
+						return []string{"[保留天数]"}
 					case "scope":
 						return []string{"<一句话:这个文件收什么> | --clear"}
 					case "probe":
