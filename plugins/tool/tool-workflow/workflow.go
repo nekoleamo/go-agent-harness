@@ -444,17 +444,24 @@ var scriptOptions = func() *syntax.FileOptions {
 	return &syntax.FileOptions{Set: true, While: true}
 }
 
-// CheckScript 只解析、不执行(零副作用):给角色包的 recipes/<名>.star 做导入前/契约测试校验。
+// CheckScript 静态校验(零副作用):给角色包的 recipes/<名>.star 做导入前/契约测试用。
 //
-// 为什么不跑:配方里通常带工具调用与文件写入,导入一个别人的包时**不该**为了"校验"就把
-// 它的副作用执行一遍;语法与保留字这些静态问题在 parse 阶段就够了。
+// **必须走 resolve,不能只 parse**:执行链是 `ExecFileOptions`(内部 parse + resolve),
+// 而 resolve 阶段才会报出结构错误 —— 顶层 while / 顶层 return / 改写全局变量这些,
+// parse 全都放行。只 parse 的闸会给出「校验说没事、真跑报错」这一种最坏的组合
+// (2026-12-11 审查实测:顶层 while 的配方 CheckScript 放行,run() 报
+// "while loop not within a function")。
+//
+// 仍**不执行**:resolve 只做名字绑定(不做 I/O),load() 用"恒不存在"的桩拒绝(配方不该 load)。
 func CheckScript(script, name string) error {
 	if strings.TrimSpace(script) == "" {
 		return fmt.Errorf("配方 %s 是空的", name)
 	}
-	// mode=0:与 starlark.ExecFileOptions 的内部分支同口径(顶层语句按文件解析)
-	if _, err := scriptOptions().Parse(name, script, 0); err != nil {
-		return fmt.Errorf("配方 %s 语法错: %w", name, err)
+	// isPredeclared 恒 true:工具名是**调用期**才装配的(由工具注册表提供),校验时无从知道
+	// 有哪些 —— 名字宽松是为了不误报;结构错误(顶层 while/return、改写全局)与名字无关,
+	// 那才是这条闸要拦的东西。
+	if _, _, err := starlark.SourceProgramOptions(scriptOptions(), name, script, func(string) bool { return true }); err != nil {
+		return fmt.Errorf("配方 %s 校验失败: %w", name, err)
 	}
 	return nil
 }

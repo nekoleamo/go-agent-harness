@@ -102,22 +102,33 @@ func SaveRecipe(id, name string, raw []byte) error {
 }
 
 // ReadRecipe 读一个配方正文(参数是不带扩展名的名字)。
+//
+// 校验口径必须与 SaveRecipe **完全一致**(只校验 stem):以前这里拿 name+".star" 去跑
+// ValidateAssetName,而它的 64 字符上限算的是含扩展名的整串 —— 于是 60~64 字符的配方名
+// 能存进盘、永远读不回来(导出整套随即失败,且报错说的是"名字非法",看着像用户写错了名)。
 func ReadRecipe(id, name string) ([]byte, error) {
 	if err := ValidateRecipeName(name); err != nil {
 		return nil, err
 	}
-	return readAsset(id, RecipesDirName, name+RecipeExt, ValidateAssetName)
+	return readAsset(id, RecipesDirName, name+RecipeExt, nil)
 }
 
 // ListTemplates 模板名清单(按名字典序;目录不存在 = 空)。
+//
+// 过滤掉**非法名**(.DS_Store、以点开头的杂物):listAssets 的注释写的是"坏名字跳过
+// 而不是整体报错",而 keep 恒为 true 时,这些杂物会进清单 → 导出时逐个 ReadTemplate
+// 撞上 ValidateAssetName 报错 → **整个导出/分享失败**(一个 .DS_Store 打死一套角色包)。
 func ListTemplates(id string) ([]string, error) {
-	return listAssets(TemplatesPath(id), func(string) bool { return true })
+	return listAssets(TemplatesPath(id), func(name string) bool { return ValidateAssetName(name) == nil })
 }
 
 // ListRecipes 配方名清单(不带 .star,按名字典序)。
 func ListRecipes(id string) ([]string, error) {
+	// 过滤与裁剪用**同一条**大小写敏感规则:以前"按 ToLower 判后缀、按 TrimSuffix 裁",
+	// 于是 foo.STAR 会以 "foo.STAR" 进清单,读的时候又被判"名字不要带 .star",导出整包失败
+	// (报错还点了一个用户没起过的名字)。非 .star 后缀的文件本就该跳过。
 	names, err := listAssets(RecipesPath(id), func(name string) bool {
-		return strings.HasSuffix(strings.ToLower(name), RecipeExt)
+		return strings.HasSuffix(name, RecipeExt) && ValidateRecipeName(strings.TrimSuffix(name, RecipeExt)) == nil
 	})
 	if err != nil {
 		return nil, err

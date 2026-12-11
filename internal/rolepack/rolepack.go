@@ -157,12 +157,33 @@ func exportAt(id string, now time.Time) ([]byte, error) {
 	if err := zw.Close(); err != nil {
 		return nil, fmt.Errorf("打包失败: %w", err)
 	}
+	// **自产自收**:Import 会用同一个上限拒收超大的包,而这里以前不查 —— 于是
+	// "导出成功、回传被拒"(两个不可压缩模板或一份大模板 + 若干技能就够 8 MiB)成了
+	// 一条静默的往返失败。报错要点出是哪些成员撑大的,否则用户只看到"包太大"。
+	if buf.Len() > MaxPackBytes {
+		return nil, fmt.Errorf("角色包过大:%d 字节 > 上限 %d 字节(占位见 %s)",
+			buf.Len(), MaxPackBytes, largestEntries(entries))
+	}
 	return buf.Bytes(), nil
 }
 
 type packEntry struct {
 	name string
 	data []byte
+}
+
+// largestEntries 报出占位最大的三个成员(便于用户判断该删模板还是删技能)。
+func largestEntries(entries []packEntry) string {
+	sorted := append([]packEntry(nil), entries...)
+	sort.Slice(sorted, func(i, j int) bool { return len(sorted[i].data) > len(sorted[j].data) })
+	var parts []string
+	for i, e := range sorted {
+		if i >= 3 {
+			break
+		}
+		parts = append(parts, fmt.Sprintf("%s %d 字节", e.name, len(e.data)))
+	}
+	return strings.Join(parts, "、")
 }
 
 // ImportOptions 导入选项。

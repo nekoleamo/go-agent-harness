@@ -111,3 +111,64 @@ func TestAssetsCaps(t *testing.T) {
 		t.Fatalf("非法名字不该落盘: %v", err)
 	}
 }
+
+// TestListTemplatesSkipsJunk 清单过滤非法名:一个 .DS_Store 不该让整套导出失败。
+// 反向验证(做过):keep 改回恒 true ⇒ 本条红(清单里出现 .DS_Store)。
+func TestListTemplatesSkipsJunk(t *testing.T) {
+	t.Setenv("GAH_HOME", t.TempDir())
+	if err := os.MkdirAll(Dir("demo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dir := TemplatesPath("demo")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"ok.md", ".DS_Store"} {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := ListTemplates("demo")
+	if err != nil {
+		t.Fatalf("ListTemplates: %v", err)
+	}
+	if len(got) != 1 || got[0] != "ok.md" {
+		t.Fatalf("非法名应被跳过,得到 %v", got)
+	}
+	// 清单里的每一项都必须读得出来(这正是"清单不过滤 ⇒ 导出整包失败"的根因)
+	for _, n := range got {
+		if _, err := ReadTemplate("demo", n); err != nil {
+			t.Fatalf("清单里的 %s 读不出来: %v", n, err)
+		}
+	}
+}
+
+// TestRecipeCaseAndLength 大小写与长度口径一致:能存进去的必须读得回来、列得出来。
+func TestRecipeCaseAndLength(t *testing.T) {
+	t.Setenv("GAH_HOME", t.TempDir())
+	if err := os.MkdirAll(Dir("demo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// 大小写后缀的文件不列(过滤口径与裁剪口径同一条)
+	dir := RecipesPath("demo")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "x.STAR"), []byte("y"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if names, err := ListRecipes("demo"); err != nil || len(names) != 0 {
+		t.Fatalf("非 .star 后缀不该进清单: %v err=%v", names, err)
+	}
+	// 长名字:存得进就必须读得出(以前 60~64 字符能存不能读)
+	long := strings.Repeat("a", 60)
+	if err := SaveRecipe("demo", long, []byte("body")); err != nil {
+		t.Fatalf("存长配方: %v", err)
+	}
+	if _, err := ReadRecipe("demo", long); err != nil {
+		t.Fatalf("存得进却读不回来: %v", err)
+	}
+	if names, _ := ListRecipes("demo"); len(names) != 1 {
+		t.Fatalf("长配方应进清单: %v", names)
+	}
+}

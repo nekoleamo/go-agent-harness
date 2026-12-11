@@ -81,6 +81,11 @@
 #   GAH_SIZE_MAX_BIN_MIB=38 GAH_SIZE_MAX_GZ_MIB=19 bash scripts/size-check.sh --all   # 临时收紧/放宽后自测用
 set -euo pipefail
 
+# 门的历史(2026-12-11 审查要求写清"抬门与本批增长同批"):
+#   30/15 → 35/18 是 **P4(内嵌记忆引擎)那一批**抬的,同批实测 darwin/arm64 27.20→32.20、
+#   gz 12.65→14.79(modernc.org/sqlite + retrieve 闭包)。抬门与增长**同一批落地**,
+#   不存在"门先松了 5 MiB、增长还没来"的窗口;剩余余量(amd64 34.66/16.11)只剩 ~0.3 MiB,
+#   下一批若要再长体积,必须先执行登记的降体路径(engine 子集裁剪 / embed 分层加载)。
 MAX_BIN_MIB="${GAH_SIZE_MAX_BIN_MIB:-35}"
 MAX_GZ_MIB="${GAH_SIZE_MAX_GZ_MIB:-18}"
 ALL=0

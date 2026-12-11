@@ -10,7 +10,9 @@ package rolepack
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/rand"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -551,5 +553,33 @@ func TestImportEmptyAgentsNoFile(t *testing.T) {
 	got, err := store.Get("alpha")
 	if err != nil || got.Name != "alpha" {
 		t.Fatalf("缺省显示名应为 ID:%+v %v", got, err)
+	}
+}
+
+// TestExportRejectsOversizePack 自产自收:导出出的包必须能被 Import 收下。
+// 反向验证(做过):去掉 exportAt 末尾的 buf.Len() > MaxPackBytes 判断 ⇒ 本条红
+// (导出成功、Import 报"包过大",往返失败)。
+func TestExportRejectsOversizePack(t *testing.T) {
+	t.Setenv("GAH_HOME", t.TempDir())
+	spec := sdk.RoleSpec{ID: "fat", Name: "大包", Description: "导出上限用", Identity: "你是大包"}
+	if err := store.Create(spec, "规则\n"); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	// 塞一个不可压缩的大模板(2 MiB 随机字节 × 5 = 10 MiB,超过 8 MiB 的包上限)
+	blob := make([]byte, 2<<20)
+	if _, err := rand.Read(blob); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 5; i++ {
+		if err := roles.SaveTemplate("fat", fmt.Sprintf("t%d.xlsx", i), blob); err != nil {
+			t.Fatalf("存模板: %v", err)
+		}
+	}
+	_, err := Export("fat")
+	if err == nil {
+		t.Fatal("超上限的包应在导出时就报错(不能导出成功、回传被拒)")
+	}
+	if !strings.Contains(err.Error(), "角色包过大") || !strings.Contains(err.Error(), ".xlsx") {
+		t.Fatalf("报错要点名是哪些成员撑大的: %v", err)
 	}
 }

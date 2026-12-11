@@ -25,6 +25,17 @@ func (p *Plugin) Start(c sdk.Ctx, m *sdk.Manifest) (sdk.Disposer, error) {
 		forcedDeferred: map[string]bool{}, forcedCore: map[string]bool{},
 		tier: map[string]sdk.ToolTier{}, activated: map[string]bool{}}
 	// 分档声明先落表再 Provide:**插件启动顺序不保证**,先声明后注册/先注册后声明都要落对。
+	//
+	// **顺序即优先级**(catalogue.go 里写过"data.core_tools 优先级最高"):先落 catalogue 的
+	// 默认声明,再落配置层(data.*)的覆盖。反过来的话,SetDeferred 会 delete(forcedCore, name),
+	// 于是"catalogue 说是按需、但用户在 core_tools 里点名要常驻"的工具会被**抵消**回按需 ——
+	// 配置层比声明层弱,与文档相反,而且单测不注入 catalogue 时看不出来。
+	var cat map[string]sdk.PluginInfo
+	if err := c.Inject("system.catalogue", &cat); err == nil {
+		for _, info := range cat {
+			r.SetDeferred(info.DeferredTools)
+		}
+	}
 	if m != nil {
 		// core 两张表合并:一张是用户口径,一张是机制必需/提示指名(P2-2d)。
 		r.SetCore(append(stringList(m.Data["core_tools"]), stringList(m.Data["core_tools_extra"])...))
@@ -34,13 +45,6 @@ func (p *Plugin) Start(c sdk.Ctx, m *sdk.Manifest) (sdk.Disposer, error) {
 			r.mu.Unlock()
 		}
 		r.SetDeferred(stringList(m.Data["deferred_tools"]))
-	}
-	// catalogue 声明(system.catalogue 由 boot 提供;测试/极简宿主没有就是"没有声明")。
-	var cat map[string]sdk.PluginInfo
-	if err := c.Inject("system.catalogue", &cat); err == nil {
-		for _, info := range cat {
-			r.SetDeferred(info.DeferredTools)
-		}
 	}
 	if err := c.Provide("ctx.tools", r); err != nil {
 		return nil, err

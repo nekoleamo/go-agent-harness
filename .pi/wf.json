@@ -3,7 +3,7 @@
   "gate": [
     "bash",
     "-lc",
-    "git add -A && bash scripts/gate.sh && go test ./... -race"
+    "git add -A && bash scripts/gate.sh && go test ./... -race && (cd sdk && go test ./... -race) && (cd desktop/mygo && GOWORK=off go test ./... -race)"
   ],
   "allowRemote": true,
   "flags": [],

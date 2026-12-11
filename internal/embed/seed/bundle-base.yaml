@@ -152,6 +152,9 @@ entries:
     enabled: false # 2026-12-11 默认停用:定时计划能力整体下线(/schedule 命令、设置段、
     # 看板卡片随之消失;/api/schedules 早已自报 503)。存量 $GAH_HOME/schedules/*.yaml
     # 保留不删;重开方式 = 项目 bundle patch 给 host-schedule 置 enabled: true(同时开 tool-schedule)。
+    # 重开之后不会再出现「定时计划已停用」的提示:host-notices 的自检判据是「装配期有没有登记
+    # host-schedule」(enabled 的插件在 Prepare 阶段就进注册表),与它排在谁的后面启动无关;
+    # 只有配置层真没启用、且 $GAH_HOME/schedules/ 还有存量 .yaml 时才提示(2026-12-11 修)。
     # NOND-W4 定时任务(ctx.schedule):5 字段 cron 计划,到点经既有回合入口(agentLoop→tools)
     # 跑一轮,仍受 policy 审批/沙箱裁决;无人值守运行 = 无确认通道 → 需审批的动作一律拒绝。
     # 计划落 $GAH_HOME/schedules/*.yaml;busy_wait_seconds = 有回合在跑时的等待上限(超时记 skipped)。

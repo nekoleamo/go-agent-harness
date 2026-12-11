@@ -290,8 +290,11 @@ func TestWorkflowBoundedExecution(t *testing.T) {
 	}
 }
 
-// CheckScript 只解析不执行:语法错要报(带配方名),合法脚本零副作用。
-// 反向验证:把 scriptOptions() 里的 While 关掉 → 带 while 的脚本应转红(证明它真的在 parse)。
+// CheckScript = parse + resolve(不执行):语法错与**结构错**都要报(带配方名),且零副作用。
+//
+// 2026-12-11 审查:以前只 parse,于是"顶层 while"这种 resolve 期错误放行,而执行侧报错
+// —— 校验说没事、真跑报错。现在两者同口径,这条用例把"顶层 while 被拒 / 函数内 while 放行"
+// 两侧都钉住。反向验证:把 CheckScript 换回 Parse(mode 0) ⇒ 顶层 while 那条转红。
 func TestCheckScript(t *testing.T) {
 	if err := CheckScript("result = 1 + 1\n", "ok.star"); err != nil {
 		t.Fatalf("合法脚本不该报错: %v", err)
@@ -304,9 +307,13 @@ func TestCheckScript(t *testing.T) {
 	if err := CheckScript("   \n", "empty.star"); err == nil || !strings.Contains(err.Error(), "空的") {
 		t.Fatalf("空配方应被拒: %v", err)
 	}
-	// while 是 workflow 故意打开的语法(FileOptions.While);校验与执行必须同口径
-	if err := CheckScript("i = 0\nwhile i < 3:\n    i += 1\nresult = i\n", "loop.star"); err != nil {
-		t.Fatalf("while 应被接受(执行侧也开着): %v", err)
+	// 顶层 while:执行侧会报 "while loop not within a function",校验也必须报
+	if err := CheckScript("i = 0\nwhile i < 3:\n    i += 1\nresult = i\n", "loop.star"); err == nil {
+		t.Fatal("顶层 while 应被拒(执行侧同样拒绝:校验与执行必须同口径)")
+	}
+	// 函数内的 while 是 workflow 故意打开的语法(FileOptions.While):必须放行
+	if err := CheckScript("def go(n):\n    i = 0\n    while i < n:\n        i += 1\n    return i\nresult = go(3)\n", "loop2.star"); err != nil {
+		t.Fatalf("函数内 while 应被接受: %v", err)
 	}
 	// 有副作用意图的脚本只解析:不会真跑(真跑会调用不存在的内置 → 报 name error 而不是语法错)
 	if err := CheckScript("file_write(path='x', content='y')\nresult = 1\n", "side.star"); err != nil {
