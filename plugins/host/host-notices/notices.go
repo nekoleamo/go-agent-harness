@@ -56,8 +56,25 @@ func (p *Plugin) Start(c sdk.Ctx, m *sdk.Manifest) (sdk.Disposer, error) {
 	}
 	// 定时计划停用自检(2026-12-11 起 base 默认不装配 host-schedule):唯一的目录持有者不在了,
 	// 存量计划会静默躺在那儿 —— 提示通道就是这类「需要人回来的时刻」的归宿。
-	if sched == nil {
-		svc.NotifyScheduleDisabled(countScheduleFiles(sdk.ScheduleDir()))
+	//
+	// **判据是什么**(2026-12-11 审查两次修正):
+	//   ✗ Inject 失败 ⇒ 说"已停用":装配顺序里 host-schedule 完全可能排在后面,那时它
+	//     "还没启动",Inject 必然失败 —— 发出去就是一条用户可见的**假告警**。
+	//   ✓ 注册表里有没有这个插件:enabled 的插件在**装配(Prepare)阶段就登记**了,
+	//     StartSubset 才开始启动。所以"登记过 = 配置里启用过",与启动顺序无关。
+	// 判据拿不到(嵌入/单测没有 system.registry)时才退回"看能不能注入服务",
+	// 并保留"首次读取提示时再判"的延迟 —— 那两种情况下至少不会在装配中途下结论。
+	svc.schedCheck = func() {
+		if scheduledByRegistry(c) {
+			return // 配置里启用过:计划没被停用(启动顺序与它无关)
+		}
+		var live sdk.ScheduleService
+		if err := c.Inject("ctx.schedule", &live); err == nil && live != nil {
+			return
+		}
+		if n := countScheduleFiles(sdk.ScheduleDir()); n > 0 {
+			svc.NotifyScheduleDisabled(n)
+		}
 	}
 
 	ds := []sdk.Disposer{
@@ -95,7 +112,9 @@ type Service struct {
 	buf        []sdk.Notice         // ID 升序;超出 cap 丢最老(记 Gap)
 	cap        int                  // 环形缓冲容量
 	emit       func(sdk.Notice)     // 广播回调(装配时注入;nil = 只入缓冲,测试用)
-	now        func() time.Time     // 时钟(测试可注入)
+	schedCheck func()               // 定时计划停用自检(首次读取提示时跑一次;nil = 不自检)
+	checkOnce  sync.Once
+	now        func() time.Time // 时钟(测试可注入)
 }
 
 // newService 构造服务(cap<=0 → 默认容量)。
@@ -150,6 +169,11 @@ func (s *Service) Publish(n sdk.Notice) uint64 {
 // Gap=true 表示「sinceID 之后确有提示被丢弃」—— 回填不完整必须如实告知,不让调用方把
 // 「缺一段」读成「没有」(宁可说不全,不可说没说)。
 func (s *Service) List(sinceID uint64) sdk.NoticePage {
+	// 延迟自检:见 Start 里的注释(Start 期判不出"未启用"还是"还没启动")。
+	// 放在 List 里是因为**读提示**才是那条告警会被看见的时刻。
+	if s.schedCheck != nil {
+		s.checkOnce.Do(s.schedCheck)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	page := sdk.NoticePage{MaxID: s.next, Gap: s.droppedMax > sinceID, Suppressed: s.suppressed}
@@ -244,6 +268,20 @@ func (s *Service) NotifyScheduleDisabled(n int) {
 }
 
 // countScheduleFiles 数计划目录里的计划文件(*.yaml;目录不存在 = 0)。
+// scheduledByRegistry 配置里是否**启用过** host-schedule(装配期已登记,与启动顺序无关)。
+func scheduledByRegistry(c sdk.Ctx) bool {
+	var ops sdk.RegistryOps
+	if err := c.Inject("system.registry", &ops); err != nil || ops == nil {
+		return false
+	}
+	for _, id := range ops.Snapshot() {
+		if id == "host-schedule" {
+			return true
+		}
+	}
+	return false
+}
+
 func countScheduleFiles(dir string) int {
 	ents, err := os.ReadDir(dir)
 	if err != nil {
