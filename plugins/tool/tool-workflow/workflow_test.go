@@ -289,3 +289,27 @@ func TestWorkflowBoundedExecution(t *testing.T) {
 		t.Fatal("ctx 取消未能打断解释器")
 	}
 }
+
+// CheckScript 只解析不执行:语法错要报(带配方名),合法脚本零副作用。
+// 反向验证:把 scriptOptions() 里的 While 关掉 → 带 while 的脚本应转红(证明它真的在 parse)。
+func TestCheckScript(t *testing.T) {
+	if err := CheckScript("result = 1 + 1\n", "ok.star"); err != nil {
+		t.Fatalf("合法脚本不该报错: %v", err)
+	}
+	if err := CheckScript("def run(:\n", "bad.star"); err == nil {
+		t.Fatal("语法错应被报出来")
+	} else if !strings.Contains(err.Error(), "bad.star") {
+		t.Fatalf("报错要带配方名(用户要知道是哪一段): %v", err)
+	}
+	if err := CheckScript("   \n", "empty.star"); err == nil || !strings.Contains(err.Error(), "空的") {
+		t.Fatalf("空配方应被拒: %v", err)
+	}
+	// while 是 workflow 故意打开的语法(FileOptions.While);校验与执行必须同口径
+	if err := CheckScript("i = 0\nwhile i < 3:\n    i += 1\nresult = i\n", "loop.star"); err != nil {
+		t.Fatalf("while 应被接受(执行侧也开着): %v", err)
+	}
+	// 有副作用意图的脚本只解析:不会真跑(真跑会调用不存在的内置 → 报 name error 而不是语法错)
+	if err := CheckScript("file_write(path='x', content='y')\nresult = 1\n", "side.star"); err != nil {
+		t.Fatalf("只解析不许执行: %v", err)
+	}
+}
