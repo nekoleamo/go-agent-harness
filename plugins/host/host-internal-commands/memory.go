@@ -44,6 +44,8 @@ func (h *Host) cmdMemory(args []string) (string, error) {
 		return h.memoryHistory(rest)
 	case "import":
 		return h.memoryImport(rest)
+	case "export":
+		return h.memoryExport(rest)
 	case "status":
 		// 显式 status 子命令:没有它的话 `/memory status` 会掉到 default 分支,被当成
 		// 「用户要记的内容」写进记忆 —— 一个看起来成功、实际记了句 "status" 的静默失效。
@@ -300,7 +302,7 @@ func (h *Host) memoryStatus(ms sdk.MemoryService) (string, error) {
 			cand = fmt.Sprintf(",待确认候选 %d 条(上限 %d;今日已提 %d/%d)", used, limit, today, todayLimit)
 		}
 	}
-	return fmt.Sprintf("记忆:%s;用户级 %d 条,本项目 %d 条%s;注入预算 %d 字节%s%s%s%s%s\n  /memory status     本页概览(含最近一次自动调取)\n  /memory add <内容>  记住一条\n  /memory list       看全部(新的在前)\n  /memory rm <序号>  删一条\n  /memory rm --from <会话>  按来源整段删\n  /memory on|off     开/关注入\n  /memory propose <内容>  提一条候选(确认后才进上下文)\n  /memory candidates / accept <序号> / accept-all / reject <序号>\n  /memory list --kind <类型> --auto --stale <天数>  过滤(自动写入的一眼可辨)\n  /memory history    看历史语料(只读,来源:mnemo 历史库)\n  /memory import <文件>  导入 mnemo sync export 的结论层(一次性)\n  /memory prune [天数]  清理会话检索库(默认保留 180 天;结论层记忆不动)\n  /memory extract status  自动提取状态(该能力已下线:本构建不接大模型)",
+	return fmt.Sprintf("记忆:%s;用户级 %d 条,本项目 %d 条%s;注入预算 %d 字节%s%s%s%s%s\n  /memory status     本页概览(含最近一次自动调取)\n  /memory add <内容>  记住一条\n  /memory list       看全部(新的在前)\n  /memory rm <序号>  删一条\n  /memory rm --from <会话>  按来源整段删\n  /memory on|off     开/关注入\n  /memory propose <内容>  提一条候选(确认后才进上下文)\n  /memory candidates / accept <序号> / accept-all / reject <序号>\n  /memory list --kind <类型> --auto --stale <天数>  过滤(自动写入的一眼可辨)\n  /memory history    看历史语料(只读,来源:mnemo 历史库)\n  /memory import <文件>  导入 mnemo sync export 的结论层(一次性)\n  /memory export [路径]  把结论层导成可读可改的 markdown(默认落数据根)\n  /memory prune [天数]  清理会话检索库(默认保留 180 天;结论层记忆不动)\n  /memory extract status  自动提取状态(该能力已下线:本构建不接大模型)",
 		onoff(ms.Enabled()), len(ms.List()), len(h.memoryProjectLines(ms)), cand, ms.Budget(),
 		retrieveStatusLine(ms), ledgerStatusLine(ms), extractStatusLine(ms), failTriggerStatusLine(ms), toolStatsLine(ms)), nil
 }
@@ -411,6 +413,30 @@ func (h *Host) memoryExtract(ms sdk.MemoryService, arg string) (string, error) {
 	default:
 		return "", errString("用法:/memory extract status|off(自动提取已下线,on 不再可用)")
 	}
+}
+
+// memoryExport `/memory export [路径]`:把**结论层**导成一份可读可改的 markdown。
+//
+// 不给路径就落 $GAH_HOME/memory/exports/memory-<时间戳>.md;给了就写到那儿(桌面端
+// 让用户选目录走的就是这条路)。范围只到 user.md / projects/*.md —— 历史语料不进来
+// (otherwise 回流时分不清哪条是自己确认过的结论)。
+func (h *Host) memoryExport(path string) (string, error) {
+	path = strings.TrimSpace(path)
+	explicit := path != ""
+	if !explicit {
+		path = memory.DefaultExportPath()
+	}
+	doc, err := memory.WriteExport(path)
+	if err != nil {
+		return "", errString("导出失败: " + err.Error())
+	}
+	where := path
+	if !explicit {
+		where = path + "(默认落点:数据根内,不落进工作区)"
+	}
+	return fmt.Sprintf("已导出结论层 %d 条(覆盖 %d 份文件)到:\n  %s\n"+
+		"范围 = user.md 与 projects/<项目>.md;不含历史语料。改完可直接贴回对应文件(导出物里每节都带源文件路径)。",
+		doc.Entries, doc.Files, where), nil
 }
 
 // memoryImport `/memory import <文件>`:把 `mnemo sync export` 的 NDJSON 结论层导进本机库。

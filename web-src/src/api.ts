@@ -373,8 +373,21 @@ export const api = {
     return req('/api/memory/library')
   },
   memoryLibraryAct(
-    body: { action: 'prune'; days?: number } | { action: 'import'; path: string },
-  ): Promise<{ message: string; sessions?: number; events?: number; notes?: number; facts?: number; pages?: number }> {
+    body:
+      | { action: 'prune'; days?: number }
+      | { action: 'import'; path: string }
+      // export:结论层导出(不含历史语料);path 留空 = 后端默认落点(数据根内)。
+      | { action: 'export'; path?: string },
+  ): Promise<{
+    message: string
+    sessions?: number
+    events?: number
+    notes?: number
+    facts?: number
+    pages?: number
+    path?: string
+    entries?: number
+  }> {
     return req('/api/memory/library', { method: 'POST', headers: json, body: JSON.stringify(body) })
   },
   // tools 工具清单(GET /api/tools);all=true = **全量**(管理面:被角色排除的也要列出来,

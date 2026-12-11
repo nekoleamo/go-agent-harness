@@ -15,19 +15,23 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/nekoleamo/go-agent-harness/internal/memory"
 	"github.com/nekoleamo/go-agent-harness/internal/memostore"
 )
 
 // memoryLibraryView GET /api/memory/library 的响应体。
 type memoryLibraryView struct {
-	Path    string           `json:"path"`
-	SizeB   int64            `json:"size_bytes"`
-	Exists  bool             `json:"exists"`
-	Notes   int              `json:"notes"`
-	Facts   int              `json:"facts"`
-	Pages   int              `json:"pages"`
-	RetDays int              `json:"retention_days"`
-	Items   []memostore.Note `json:"history"` // 历史语料(只读,带来源标记)
+	Path    string `json:"path"`
+	SizeB   int64  `json:"size_bytes"`
+	Exists  bool   `json:"exists"`
+	Notes   int    `json:"notes"`
+	Facts   int    `json:"facts"`
+	Pages   int    `json:"pages"`
+	RetDays int    `json:"retention_days"`
+	// DefaultExport 默认导出落点(数据根内的时间戳文件名):前端把它填进输入框,
+	// 用户改成自己想去的地方即可 —— 不让"路径"变成必须手打一长串的东西。
+	DefaultExport string           `json:"default_export_path"`
+	Items         []memostore.Note `json:"history"` // 历史语料(只读,带来源标记)
 }
 
 // handleMemoryLibrary GET 浏览 / POST 清理与导入。
@@ -66,6 +70,23 @@ func (s *Server) handleMemoryLibrary(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"sessions": rep.Sessions, "events": rep.Events, "days": rep.Days,
 			"message": pruneMessage(rep.Sessions, rep.Events, rep.Days),
+		})
+	case "export":
+		// 结论层的可读导出(与 /memory export 同一实现)。**用户给路径** —— 导出物是
+		// 给人看/给人改的文件,落点该由人决定;不给就用默认落点(数据根内)。
+		path := strings.TrimSpace(body.Path)
+		if path == "" {
+			path = memory.DefaultExportPath()
+		}
+		doc, err := memory.WriteExport(path)
+		if err != nil {
+			// 写不进去通常是路径问题(目录不存在/没权限):400 让用户改路径
+			http.Error(w, "导出失败:"+err.Error(), http.StatusBadRequest)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"path": path, "entries": doc.Entries, "files": doc.Files,
+			"message": "已导出结论层 " + strconv.Itoa(doc.Entries) + " 条(不含历史语料)到 " + path,
 		})
 	case "import":
 		if strings.TrimSpace(body.Path) == "" {
@@ -113,7 +134,10 @@ func pruneMessage(sessions, events, days int) string {
 
 // memoryLibrarySnapshot 读一次库状态(只读;库不存在 = 空视图而不是错误)。
 func memoryLibrarySnapshot() (memoryLibraryView, error) {
-	view := memoryLibraryView{Path: memostore.Path(), RetDays: memostore.DefaultRetentionDays, Items: []memostore.Note{}}
+	view := memoryLibraryView{
+		Path: memostore.Path(), RetDays: memostore.DefaultRetentionDays,
+		Items: []memostore.Note{}, DefaultExport: memory.DefaultExportPath(),
+	}
 	if !memostore.Exists() {
 		return view, nil
 	}

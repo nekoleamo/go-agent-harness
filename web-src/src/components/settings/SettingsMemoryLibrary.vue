@@ -17,6 +17,10 @@ const msg = ref("");
 const err = ref("");
 const days = ref(180);
 const importPath = ref("");
+// exportPath 预填后端的默认落点(数据根内),用户改成自己想去的地方即可。
+// 没有原生目录选择器可用(macOS 的 WKWebView 不支持 showSaveFilePicker),
+// 所以这里给"可改的预填值"而不是一个假的选择器按钮。
+const exportPath = ref("");
 
 function fmtBytes(n: number): string {
   if (n >= 1 << 20) return (n / (1 << 20)).toFixed(1) + " MiB";
@@ -31,6 +35,7 @@ async function load(): Promise<void> {
     const v = await api.memoryLibrary();
     lib.value = v;
     days.value = v.retention_days;
+    if (!exportPath.value) exportPath.value = v.default_export_path;
   } catch (e) {
     err.value = String(e);
   } finally {
@@ -65,6 +70,20 @@ async function doImport(): Promise<void> {
     msg.value = r.message;
     importPath.value = "";
     await load();
+  } catch (e) {
+    err.value = String(e);
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function doExport(): Promise<void> {
+  busy.value = true;
+  err.value = "";
+  try {
+    const r = await api.memoryLibraryAct({ action: "export", path: exportPath.value.trim() });
+    msg.value = r.message;
+    if (r.path) exportPath.value = r.path;
   } catch (e) {
     err.value = String(e);
   } finally {
@@ -112,6 +131,18 @@ void load();
       />
       <button class="btn" :disabled="busy" @click="doImport">导入</button>
       <span class="dim">一次性动作；按内容去重，重复导入不会翻倍</span>
+    </div>
+
+    <div class="add-form" data-testid="mem-lib-export">
+      <label class="dim">导出</label>
+      <input
+        v-model="exportPath"
+        class="inp wide"
+        placeholder="导出到哪个文件（可改成任意路径）"
+        :disabled="busy"
+      />
+      <button class="btn" :disabled="busy" @click="doExport">导出结论层</button>
+      <span class="dim">只导 user.md 与 projects/*.md（不含历史语料）；导出物里每节都带源文件路径</span>
     </div>
 
     <div v-if="lib && lib.history.length" class="mem-list" data-testid="mem-lib-history">

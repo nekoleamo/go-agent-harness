@@ -602,6 +602,7 @@ func TestMemoryCommandArgLevelHints(t *testing.T) {
 		"rm":      "--from",
 		"extract": "status | off",
 		"prune":   "保留天数",
+		"export":  "导出路径",
 		"propose": "候选内容",
 		"accept":  "候选序号",
 		"reject":  "候选序号",
@@ -967,7 +968,7 @@ func TestCmdMemoryHistory(t *testing.T) {
 	if !strings.Contains(out, memostore.SourceHistory) {
 		t.Fatalf("按项目过滤后仍要带来源: %s", out)
 	}
-	// 长正文要截断(列表一屏能看完);截断标记是"…",不是静默砍掉
+
 	st3, err := memostore.Open()
 	if err != nil {
 		t.Fatal(err)
@@ -1036,5 +1037,70 @@ func TestCmdMemoryImport(t *testing.T) {
 	}
 	if !strings.Contains(out, "笔记 +0") {
 		t.Fatalf("重复导入应全 0: %s", out)
+	}
+}
+
+// TestCmdMemoryExport 导出命令面:默认落数据根、显式路径可指定、空结论层也说清楚。
+func TestCmdMemoryExport(t *testing.T) {
+	h := memHost(t)
+	// 先记一条(结论层非空)
+	if _, err := h.cmdMemory([]string{"add", "交付前先跑一遍 gate"}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := h.cmdMemory([]string{"export"})
+	if err != nil {
+		t.Fatalf("export: %v", err)
+	}
+	if !strings.Contains(out, "已导出结论层") || !strings.Contains(out, "默认落点") {
+		t.Fatalf("回执应报条数与落点: %s", out)
+	}
+	// 显式路径
+	dir := t.TempDir()
+	p := filepath.Join(dir, "my-memory.md")
+	out, err = h.cmdMemory([]string{"export", p})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, p) {
+		t.Fatalf("应回显用户给的路径: %s", out)
+	}
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatalf("导出文件应存在: %v", err)
+	}
+	if !strings.Contains(string(raw), "交付前先跑一遍 gate") {
+		t.Fatalf("导出物应含那条记忆:\n%s", raw)
+	}
+}
+
+// TestCmdMemoryExportFailure 导出失败要如实报错(不静默"成功"):父级是文件时写不进去。
+func TestCmdMemoryExportFailure(t *testing.T) {
+	h := memHost(t)
+	dir := t.TempDir()
+	blocker := filepath.Join(dir, "blocker")
+	if err := os.WriteFile(blocker, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.cmdMemory([]string{"export", filepath.Join(blocker, "x.md")}); err == nil {
+		t.Fatal("路径不可写应报错")
+	}
+}
+
+// TestCmdMemoryHistoryOnBrokenHome 库目录被同名文件占着(打不开)时:history 给说明而不是报错。
+// 这条分支覆盖的是"诊断信息在最需要的时候还能读出来"。
+func TestCmdMemoryHistoryOnBrokenHome(t *testing.T) {
+	home := t.TempDir()
+	// 让 $GAH_HOME/memory 是个文件 → memostore.OpenRead 必然失败
+	if err := os.WriteFile(filepath.Join(home, "memory"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GAH_HOME", home)
+	h := memHost(t) // memHost 会重置 GAH_HOME,所以这里再覆盖一次(顺序不能反)
+	out, err := h.cmdMemory([]string{"history"})
+	if err != nil {
+		t.Fatalf("history 在库打不开时应给说明: %v", err)
+	}
+	if !strings.Contains(out, "未建立") && !strings.Contains(out, "为空") {
+		t.Fatalf("应明说读不到: %s", out)
 	}
 }

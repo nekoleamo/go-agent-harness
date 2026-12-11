@@ -767,6 +767,8 @@ export interface MemoryLibraryView {
   facts: number
   pages: number
   retention_days: number
+  /** 默认导出落点(数据根内的时间戳文件名);用户可改成任意路径 */
+  default_export_path: string
   /** 历史语料(只读,Source 恒为「mnemo 历史库」;与结论层靠这个字段区分) */
   history: { ID: number; Project: string; Kind: string; State: string; Text: string; CreatedAt: number; Source: string }[]
 }

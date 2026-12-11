@@ -104,3 +104,51 @@ func TestMemoryLibraryBadRequests(t *testing.T) {
 	}
 	_ = w
 }
+
+// TestMemoryLibraryExport 导出动作:用户给路径就写到那儿,不给就落默认落点;
+// 写不进去是 400(路径问题),不是 500。
+func TestMemoryLibraryExport(t *testing.T) {
+	s, _ := libraryServer(t)
+	// 结论层先放一条(导出物里要能看到它)
+	// 默认路径导出
+	rec := httptest.NewRecorder()
+	body, _ := json.Marshal(map[string]any{"action": "export"})
+	s.handleMemoryLibrary(rec, httptest.NewRequest(http.MethodPost, "/api/memory/library", strings.NewReader(string(body))))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("默认路径导出应成功: %d %s", rec.Code, rec.Body.String())
+	}
+	var out map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := out["path"].(string)
+	if !strings.HasSuffix(p, ".md") || !strings.Contains(p, "exports") {
+		t.Fatalf("默认落点应在数据根的 exports/ 下: %q", p)
+	}
+	if _, err := os.Stat(p); err != nil {
+		t.Fatalf("导出文件应存在: %v", err)
+	}
+	// 用户指定路径
+	dir := t.TempDir()
+	want := filepath.Join(dir, "mine.md")
+	body2, _ := json.Marshal(map[string]any{"action": "export", "path": want})
+	rec2 := httptest.NewRecorder()
+	s.handleMemoryLibrary(rec2, httptest.NewRequest(http.MethodPost, "/api/memory/library", strings.NewReader(string(body2))))
+	if rec2.Code != http.StatusOK || !strings.Contains(rec2.Body.String(), want) {
+		t.Fatalf("指定路径导出应成功并回显路径: %d %s", rec2.Code, rec2.Body.String())
+	}
+	if _, err := os.Stat(want); err != nil {
+		t.Fatalf("指定路径的文件应存在: %v", err)
+	}
+	// 坏路径(父级是个文件)⇒ 400
+	blocker := filepath.Join(dir, "blocker")
+	if err := os.WriteFile(blocker, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	body3, _ := json.Marshal(map[string]any{"action": "export", "path": filepath.Join(blocker, "x.md")})
+	rec3 := httptest.NewRecorder()
+	s.handleMemoryLibrary(rec3, httptest.NewRequest(http.MethodPost, "/api/memory/library", strings.NewReader(string(body3))))
+	if rec3.Code != http.StatusBadRequest {
+		t.Fatalf("路径不可写应 400: %d %s", rec3.Code, rec3.Body.String())
+	}
+}
