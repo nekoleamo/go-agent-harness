@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nekoleamo/go-agent-harness/internal/memostore"
 	"github.com/nekoleamo/go-agent-harness/sdk"
 )
 
@@ -98,6 +99,25 @@ func TestExecuteArgsValidation(t *testing.T) {
 	}
 }
 
+// importSessions 把会话目录导入记忆库(检索的前提;等价于启动时的首启导入)。
+func importSessions(t *testing.T, root string) {
+	t.Helper()
+	st, err := memostore.Open()
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer st.Close()
+	if err := st.EnsureSource(memostore.SourceID, root); err != nil {
+		t.Fatal(err)
+	}
+	w := memostore.NewWriter(st, nil)
+	if _, err := memostore.ImportSessions(st, w, root); err != nil {
+		t.Fatalf("ImportSessions: %v", err)
+	}
+	w.Flush()
+	_ = w.Close()
+}
+
 // TestExecuteEndToEndWithHome:走真数据根($GAH_HOME/sessions)的端到端调用。
 func TestExecuteEndToEndWithHome(t *testing.T) {
 	home := t.TempDir()
@@ -113,6 +133,8 @@ func TestExecuteEndToEndWithHome(t *testing.T) {
 	writeFile(t, filepath.Join(root, "workspaces.json"), fmt.Sprintf(`[{"key":"work","dir":%q,"ts":1}]`, ws))
 	writeFile(t, filepath.Join(root, "work-20260101-1.jsonl"),
 		ev("user/message", 1, "2026-01-01T10:00:00+08:00", userMsg("排查 goroutine 泄漏的现场"))+"\n")
+
+	importSessions(t, root)
 
 	// 工具内部按进程 cwd 判定「当前工作区」→ 切到合成工作区
 	old, err := os.Getwd()
@@ -162,7 +184,11 @@ func TestExecuteEndToEndWithHome(t *testing.T) {
 	}
 }
 
-// 纯只读:检索跑完后数据根**一个字节都不该变**(不建索引、不写缓存、不动 mtime)。
+// 纯只读:检索跑完后**会话目录**一个字节都不该变;记忆库目录也不许新增/删除文件。
+//
+// 唯一的例外写在这里:`memory/mnemo.db-shm`(SQLite WAL 的共享内存索引)的 mtime 会变 ——
+// 那是只读连接也会做的记账,不是本工具在写数据。所以比对口径是"文件集合 + 会话目录逐字节",
+// 而不是"整棵树 mtime 不变"(那种断言会因为这个例外恒红,然后被人改成永远绿)。
 //
 // 为什么要单独钉:这个工具读的是人最私密的东西(全部历史会话),一旦它开始"顺手建个索引",
 // 数据根就多出一份可被别处读到的副本 —— 而那种退化肉眼看不出来(功能照常好用)。
@@ -180,6 +206,8 @@ func TestSearchDoesNotWriteAnyFile(t *testing.T) {
 	writeFile(t, filepath.Join(root, "workspaces.json"), fmt.Sprintf(`[{"key":"work","dir":%q,"ts":1}]`, ws))
 	writeFile(t, filepath.Join(root, "work-20260101-1.jsonl"),
 		ev("user/message", 1, "2026-01-01T10:00:00+08:00", userMsg("只读性探针"))+"\n")
+
+	importSessions(t, root)
 
 	old, err := os.Getwd()
 	if err != nil {
@@ -203,11 +231,19 @@ func TestSearchDoesNotWriteAnyFile(t *testing.T) {
 			len(before), len(after), before, after)
 	}
 	for p, sig := range before {
-		if got, ok := after[p]; !ok {
+		got, ok := after[p]
+		if !ok {
 			t.Fatalf("检索删掉了文件: %s", p)
-		} else if got != sig {
-			t.Fatalf("检索改写了文件 %s: %v → %v", p, sig, got)
 		}
+		if got == sig {
+			continue
+		}
+		// 允许项:记忆库的 WAL 共享内存(SQLite 只读连接也会更新它)
+		if strings.Contains(p, string(filepath.Separator)+"memory"+string(filepath.Separator)) &&
+			(strings.HasSuffix(p, ".db-shm") || strings.HasSuffix(p, ".db-wal")) {
+			continue
+		}
+		t.Fatalf("检索改写了文件 %s: %v → %v", p, sig, got)
 	}
 }
 

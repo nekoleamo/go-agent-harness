@@ -163,12 +163,13 @@ func ImportSessions(st *Store, w *Writer, root string) (ImportResult, error) {
 	}
 	sort.Strings(names) // 稳定顺序:同样的目录内容两次导入产生同样的库
 
+	keys := WorkspaceKeys(root)
 	cur := loadCursors(st)
 	for _, name := range names {
 		full := filepath.Join(root, name)
 		res.Files++
 		sid := strings.TrimSuffix(name, ".jsonl")
-		n, skipped, read, off, err := importFile(w, sid, full, cur[name])
+		n, skipped, read, off, err := importFile(w, sid, ProjectOfSession(sid, keys), full, cur[name])
 		if err != nil {
 			return res, err
 		}
@@ -205,7 +206,7 @@ func saveCursors(st *Store, cur map[string]int64) error {
 }
 
 // importFile 从 start 偏移把文件读到底,逐行入队;返回新的偏移(游标)。
-func importFile(w *Writer, sid, path string, start int64) (events, skipped int, read int64, off int64, err error) {
+func importFile(w *Writer, sid, project, path string, start int64) (events, skipped int, read int64, off int64, err error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return 0, 0, 0, start, fmt.Errorf("开会话文件 %s: %w", path, err)
@@ -261,7 +262,7 @@ func importFile(w *Writer, sid, path string, start int64) (events, skipped int, 
 		ID:        sid,
 		SourceID:  SourceID,
 		Harness:   "gah",
-		Project:   projectOf(sid),
+		Project:   project,
 		Title:     title,
 		StartedAt: fi.ModTime().UnixMilli(),
 	})
@@ -287,10 +288,49 @@ func truncTitle(s string) string {
 	return s
 }
 
-// projectOf 会话文件名里的项目键(口径与 host-cwd-sessions 一致:主会话 = <key>.jsonl,
-// 子会话 = <key>.<id>.jsonl;key 本身含 '.' 时按最后一个点切分不可靠,所以只取最左段)。
-func projectOf(sid string) string {
-	if i := strings.Index(sid, "."); i > 0 {
+// WorkspaceKeys 从会话目录的 workspaces.json 读已知项目 key(最长的优先,供归属判定)。
+//
+// 为什么不能靠"文件名里切一刀":会话文件有 `<key>.jsonl`(主)和 `<key>-<时间>-<n>.jsonl`
+// (切换出来的会话)两种,而 key 自己就含 '-' —— 只有拿 workspaces.json 里的真 key
+// 做最长前缀匹配才判得准(否则 `work-20260101-1` 会被当成一个新项目)。
+func WorkspaceKeys(root string) []string {
+	b, err := os.ReadFile(filepath.Join(root, "workspaces.json"))
+	if err != nil {
+		return nil
+	}
+	var recs []struct {
+		Key string `json:"key"`
+	}
+	if json.Unmarshal(b, &recs) != nil {
+		return nil
+	}
+	keys := make([]string, 0, len(recs))
+	for _, r := range recs {
+		if r.Key != "" {
+			keys = append(keys, r.Key)
+		}
+	}
+	sort.Slice(keys, func(i, j int) bool { return len(keys[i]) > len(keys[j]) })
+	return keys
+}
+
+// ProjectOfSession 会话文件名(不含 .jsonl)→ 项目 key。
+//
+// keys 为空(没有 workspaces.json)时退化成"取第一段":宁可归错项目,也不要让会话
+// 在 scope=workspace 下彻底搜不到(那看起来像"这个会话从来没存在过")。
+func ProjectOfSession(sid string, keys []string) string {
+	// 自己保证"最长优先":调用方传进来的顺序不该影响归属判定(否则两个调用点迟早不一致)。
+	if len(keys) > 1 {
+		sorted := append([]string(nil), keys...)
+		sort.Slice(sorted, func(i, j int) bool { return len(sorted[i]) > len(sorted[j]) })
+		keys = sorted
+	}
+	for _, k := range keys {
+		if sid == k || strings.HasPrefix(sid, k+"-") || strings.HasPrefix(sid, k+".") {
+			return k
+		}
+	}
+	if i := strings.IndexAny(sid, ".-"); i > 0 {
 		return sid[:i]
 	}
 	return sid

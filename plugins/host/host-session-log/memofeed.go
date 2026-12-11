@@ -32,6 +32,7 @@ type memofeed struct {
 	// sessionMeta 每个会话文件只登记一次元信息(标题/项目/开始时间) —— 每行都写一遍
 	// 会让 upsert 变成写放大。
 	sessionMeta map[string]bool
+	keys        []string // workspaces.json 里的项目 key(最长优先)
 	backfill    sync.Once
 	closed      bool
 }
@@ -64,9 +65,12 @@ func (m *memofeed) open() bool {
 		m.warnOnce("记忆库打开失败(会话检索将不可用): " + err.Error())
 		return false
 	}
-	if err := st.EnsureSource(memostore.SourceID, memostore.Dir()); err != nil {
+	if err := st.EnsureSource(memostore.SourceID, sessionsDir()); err != nil {
 		m.warnOnce("记忆库来源登记失败: " + err.Error())
 	}
+	m.mu.Unlock()
+	m.loadKeys(sessionsDir())
+	m.mu.Lock()
 	m.st = st
 	m.w = memostore.NewWriter(st, func(err error) {
 		m.warnOnce("记忆库写入失败(会话不受影响): " + err.Error())
@@ -97,7 +101,7 @@ func (m *memofeed) feed(sessionPath string, line []byte) {
 	w := m.w
 	m.mu.Unlock()
 	if first {
-		w.Session(sessionRow(sid, sessionPath, line))
+		w.Session(sessionRow(sid, m.projectKeyOf(sid), sessionPath, line))
 	}
 	if row, ok := memostore.EventFromJSON(sid, line); ok {
 		w.Append(row)
@@ -106,7 +110,7 @@ func (m *memofeed) feed(sessionPath string, line []byte) {
 
 // sessionRow 会话元信息:项目键取自文件名(与 host-cwd-sessions 同口径),
 // 标题取这次的第一条用户消息(拿不到就留空,等首启导入补)。
-func sessionRow(sid, path string, line []byte) mnemoapi.SessionRow {
+func sessionRow(sid, project, path string, line []byte) mnemoapi.SessionRow {
 	start := time.Now().UnixMilli()
 	if fi, err := os.Stat(path); err == nil {
 		start = fi.ModTime().UnixMilli()
@@ -115,7 +119,7 @@ func sessionRow(sid, path string, line []byte) mnemoapi.SessionRow {
 		ID:        sid,
 		SourceID:  memostore.SourceID,
 		Harness:   "gah",
-		Project:   projectKeyOf(sid),
+		Project:   project,
 		Title:     memostore.SessionTitle(line),
 		StartedAt: start,
 	}
@@ -126,12 +130,21 @@ func (m *memofeed) backfillOnce(root string) {
 	if root == "" {
 		return
 	}
+	// 先同步看一眼"有没有历史会话":没有就当**不存在这件事** —— 不打开库、不建目录。
+	// 这条不只是省事:全新数据根(或测试里的临时根)不该因为一次启动就多出一个空库。
+	if !hasSessionFiles(root) {
+		return
+	}
 	m.backfill.Do(func() {
 		go func() {
 			if !m.open() {
 				return
 			}
 			m.mu.Lock()
+			if m.closed { // 插件已在导入过程中被卸载:不再动库
+				m.mu.Unlock()
+				return
+			}
 			st, w := m.st, m.w
 			m.mu.Unlock()
 			res, err := memostore.ImportSessions(st, w, root)
@@ -145,6 +158,20 @@ func (m *memofeed) backfillOnce(root string) {
 			}
 		}()
 	})
+}
+
+// hasSessionFiles 会话目录里是否有 .jsonl(不递归、不解析)。
+func hasSessionFiles(root string) bool {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".jsonl") {
+			return true
+		}
+	}
+	return false
 }
 
 // Close 停写入器并关库(落完剩余队列)。
@@ -166,15 +193,23 @@ func (m *memofeed) Close() {
 	}
 }
 
-// projectKeyOf 会话文件名里的项目键:<key>.jsonl 或 <key>.<id>.jsonl。
-func projectKeyOf(sid string) string {
-	if i := strings.Index(sid, "."); i > 0 {
-		return sid[:i]
-	}
-	return sid
+// projectKeyOf 会话文件名里的项目键(与导入侧同一口径:workspaces.json 的最长 key 前缀)。
+// keys 在每个 ctx 里缓存一次:它只在会话登记时用,而 workspaces.json 的变化由
+// host-cwd-sessions 负责(新工作区要等下次登记才会出现新 key,不影响已登记会话)。
+func (m *memofeed) projectKeyOf(sid string) string {
+	m.mu.Lock()
+	keys := m.keys
+	m.mu.Unlock()
+	return memostore.ProjectOfSession(sid, keys)
 }
 
-// itoa 小整数转串(只用于日志文案;同包测试里已有一份同签名的 helper)。
+// loadKeys 读一次 workspaces.json 的 key 表(失败 = 空表,归属退回整段)。
+func (m *memofeed) loadKeys(root string) {
+	keys := memostore.WorkspaceKeys(root)
+	m.mu.Lock()
+	m.keys = keys
+	m.mu.Unlock()
+}
 
 // 会话目录(与 host-cwd-sessions 一致:GAH_HOME/sessions)。
 func sessionsDir() string { return filepath.Join(sdk.Home(), "sessions") }

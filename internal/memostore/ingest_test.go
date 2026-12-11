@@ -138,12 +138,22 @@ func countRows(t *testing.T, st *Store, table string) int {
 	return n
 }
 
-func TestProjectOf(t *testing.T) {
-	cases := map[string]string{"proj": "proj", "proj.abc": "proj", "proj.a.b": "proj", "": ""}
-	for in, want := range cases {
-		if got := projectOf(in); got != want {
-			t.Fatalf("projectOf(%q)=%q want %q", in, got, want)
+func TestProjectOfSession(t *testing.T) {
+	keys := []string{"work", "work-2"} // 最长优先由 WorkspaceKeys 保证
+	cases := []struct{ in, want string }{
+		{"work", "work"},
+		{"work.20260101-1", "work"},
+		{"work-20260101-1", "work"},     // 切换会话:key-时间-序号
+		{"work-2-20260102-3", "work-2"}, // 长 key 必须赢
+		{"stranger", "stranger"},        // 未知项目:退回整段
+	}
+	for _, c := range cases {
+		if got := ProjectOfSession(c.in, keys); got != c.want {
+			t.Fatalf("ProjectOfSession(%q)=%q want %q", c.in, got, c.want)
 		}
+	}
+	if got := ProjectOfSession("anything", nil); got != "anything" {
+		t.Fatalf("没有 workspaces.json 时应退回整段: %q", got)
 	}
 }
 
