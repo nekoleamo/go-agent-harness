@@ -35,6 +35,8 @@ var presetRoles = map[string]string{ // id → 期望分组
 	"tech-writer":   "写作",
 	"translator":    "写作",
 	"teacher":       "学习",
+	// 2026-12-11(P1-1g):补上「行政」这一类 —— 此前 12 个角色里没有任何一个是行政岗
+	"office-admin": "行政",
 }
 
 func TestPresetRoleContentContract(t *testing.T) {

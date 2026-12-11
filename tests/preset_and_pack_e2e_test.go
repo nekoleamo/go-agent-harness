@@ -1,8 +1,8 @@
 // 两条「原本要真机手验」的链路,在这里用真实装配 + 真实数据根跑出来:
 //
-// ① **12 个预置角色逐个验收**:真机清单里「12 个角色逐个验收」是 12 次手工切角色;
+// ① **13 个预置角色逐个验收**:真机清单里「12 个角色逐个验收」是 12 次手工切角色;
 //
-//	这里改成一条用例把 12 个全过一遍 —— 每个角色:能被解析、不进 Broken()、身份槽真的
+//	这里改成一条用例把 13 个全过一遍 —— 每个角色:能被解析、不进 Broken()、身份槽真的
 //	进了系统提示、私有技能真的可见且能读到、skills 键没有失效挂载。任一项不成立就红。
 //
 // ② **技能包两机互导**:真机清单里「技能包两机互导」要两台机器;这里用**两个数据根**
@@ -28,10 +28,10 @@ import (
 var presetRoleIDs = []string{
 	"assistant", "coding-master", "tech-lead", "reviewer", "ops-sre",
 	"data-analyst", "finance", "novelist", "news-writer", "tech-writer",
-	"translator", "teacher",
+	"translator", "teacher", "office-admin",
 }
 
-// TestPresetRolesAllRoundTrip 12 个预置角色逐个:释放 → 解析 → 切过去 → 身份槽与技能都对。
+// TestPresetRolesAllRoundTrip 13 个预置角色逐个:释放 → 解析 → 切过去 → 身份槽与技能都对。
 func TestPresetRolesAllRoundTrip(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("GAH_HOME", home)
