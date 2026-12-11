@@ -37,6 +37,9 @@ func (p *Plugin) Start(c sdk.Ctx, _ *sdk.Manifest) (sdk.Disposer, error) {
 	_ = c.Inject("ctx.jobs", &w.jobsSvc)
 	// 子代理编排(M6.2)经 ctx.fanout(host-fanout);未装配时 agent/parallel/pipeline 显式报错
 	_ = c.Inject("ctx.fanout", &w.fanout)
+	// 表格能力(P3-3e)经 ctx.sheets(host-docview);未装配时 sheet_read/sheet_write 显式报错,
+	// sheet_join/sheet_diff/sheet_group 是纯函数,照常可用。
+	_ = c.Inject("ctx.sheets", &w.sheets)
 	d1 := tools.Register(w)
 	d2 := tools.Register(&Collector{w: w})
 	return func() { d1(); d2() }, nil
@@ -47,6 +50,7 @@ type WorkflowTool struct {
 	tools   sdk.ToolRegistry
 	logger  *slog.Logger
 	jobsSvc sdk.JobService    // 可为 nil:host-jobs 未装配时 background 报错
+	sheets  sdk.SheetsService // 可为 nil:host-docview 未装配时 sheet_read/sheet_write 显式报错
 	fanout  sdk.FanoutService // 可为 nil:host-fanout 未装配时 agent/parallel/pipeline 报错
 	c       sdk.Ctx
 }
@@ -125,6 +129,9 @@ func (w *WorkflowTool) run(ctx context.Context, script string) (any, error) {
 	predeclared["pipeline"] = starlark.NewBuiltin("pipeline", func(_ *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 		return w.builtinPipeline(ctx, args, kwargs)
 	})
+
+	// 表格函数(P3-3e):读/写走 ctx.sheets,对位/聚合/差集是纯函数。
+	w.sheetBuiltins(ctx, predeclared)
 
 	thread := &starlark.Thread{Name: "workflow"}
 	thread.Print = func(th *starlark.Thread, msg string) {

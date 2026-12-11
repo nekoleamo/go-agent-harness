@@ -65,7 +65,15 @@ func (p *Plugin) Start(c sdk.Ctx, m *sdk.Manifest) (sdk.Disposer, error) {
 		}
 	}
 	t := &docTools{doc: doc, b: b, c: c}
-	return t.register(tools), nil
+	d := t.register(tools)
+	// 表格三工具(P3-3d):可选依赖 ctx.sheets —— 未装配(极简宿主)时只是没有这三个工具,
+	// 不影响读文档那三个(能力不存在 ≠ 静默降级)。
+	var sheets sdk.SheetsService
+	if err := c.Inject("ctx.sheets", &sheets); err == nil && sheets != nil {
+		ds := (&sheetTools{sheets: sheets}).register(tools)
+		return func() { ds(); d() }, nil
+	}
+	return d, nil
 }
 
 func numOf(v any) (int64, bool) {
