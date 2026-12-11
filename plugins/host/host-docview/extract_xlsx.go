@@ -316,6 +316,8 @@ func xlsxParseSheet(ctx context.Context, s *Service, o *ooxml, part, name string
 	var inV, inT bool
 	var valStr, inlineStr strings.Builder
 	seenSheetData := false
+	hasFormula := false
+	formulaMiss := 0
 
 	for {
 		if err := ctx.Err(); err != nil {
@@ -354,12 +356,17 @@ func xlsxParseSheet(ctx context.Context, s *Service, o *ooxml, part, name string
 				}
 				cellRef = xmlAttr(t, "r")
 				cellType = xmlAttr(t, "t")
+				hasFormula = false
 				cellStyle = -1
 				if sv := xmlAttr(t, "s"); sv != "" {
 					if n, err := strconv.Atoi(sv); err == nil {
 						cellStyle = n
 					}
 				}
+			case "f":
+				// 公式元素(P3-3a):只记"这里有个公式"。**不重算** —— 求值是 Excel 的事,
+				// 这里只负责把"值可能缺失"这件事如实告诉调用方(见 </c> 的分支)。
+				hasFormula = true
 			case "v":
 				inV = true
 			case "t":
@@ -381,6 +388,18 @@ func xlsxParseSheet(ctx context.Context, s *Service, o *ooxml, part, name string
 				}
 				col := xlsxColIndex(cellRef, len(cells))
 				text := xlsxCellText(cellType, valStr.String(), inlineStr.String(), cellStyle, shared, styles)
+				if hasFormula && strings.TrimSpace(valStr.String()) == "" && strings.TrimSpace(inlineStr.String()) == "" {
+					// 有公式、没有缓存值:沉默给空串会让对账"少一行却不报错"。
+					// 显式告警 + 单元格里留可见占位(模型/用户都能看出这里缺一次计算)。
+					text = "(公式无缓存值)"
+					formulaMiss++
+					if formulaMiss <= maxFormulaWarns {
+						warns = append(warns, fmt.Sprintf(
+							"单元格 %s 有公式但没有缓存值(未在 Excel 里保存过计算结果;gah 不重算公式),该格显示为 %q",
+							cellRef, text))
+					}
+				}
+				hasFormula = false
 				for len(cells) < col {
 					cells = append(cells, sdk.DocCell{})
 				}
@@ -439,6 +458,10 @@ func xlsxParseSheet(ctx context.Context, s *Service, o *ooxml, part, name string
 		rowMap[rowIdx-emptyRun+1] = len(rows)
 		rows = append(rows, []sdk.DocCell{{Text: fmt.Sprintf("⋯ 省略 %d 个空行", emptyRun)}})
 	}
+	if formulaMiss > maxFormulaWarns {
+		warns = append(warns, fmt.Sprintf("另有 %d 个单元格有公式但无缓存值(只列了前 %d 条)",
+			formulaMiss-maxFormulaWarns, maxFormulaWarns))
+	}
 	if maxCols > s.budget.MaxTableCols {
 		trunc = append(trunc, fmt.Sprintf("cols:%d/%d", s.budget.MaxTableCols, maxCols))
 		warns = append(warns, fmt.Sprintf("工作表列数 %d 超出预算 %d,已截断", maxCols, s.budget.MaxTableCols))
@@ -463,6 +486,10 @@ func xlsxParseSheet(ctx context.Context, s *Service, o *ooxml, part, name string
 	}
 	return blocks, trunc, warns, nil
 }
+
+// maxFormulaWarns 公式缺缓存值的告警条数上限(多表大文件下否则会刷屏;
+// 超出的部分在段末汇总一条 —— 既不静默,也不淹没有用信息)。
+const maxFormulaWarns = 8
 
 // xlsxMerge 一条合并区域(A1:B2,均 0-based 闭区间)。
 type xlsxMerge struct {
@@ -753,29 +780,29 @@ func xlsxRefToCoord(ref string) (int, int) {
 	return row - 1, col - 1
 }
 
-// xlsxFormatNumber 数值/日期格式化(日期按 xf 判定;百分比;其余去掉多余尾零)。
+// xlsxFormatNumber 数值/日期格式化(日期按 xf 判定;百分比;其余按**十进制保真**渲染)。
+//
+// P3-3a:不再经 float64。19 位数字与长小数在 float64 里会掉精度(尾数被抹零 / 只留 6 位小数),
+// 而对账场景下"差一分钱"就是错账 —— 数值一律按 raw 十进制字符串精确渲染(见 xlsx_number.go)。
+// 日期序列号是唯一的例外:量级小、且按秒取整,用 float64 不会失真。
 func xlsxFormatNumber(raw string, xf int, st *xlsxStyles) string {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return ""
 	}
-	f, err := strconv.ParseFloat(raw, 64)
-	if err != nil {
+	r, ok := decimalRat(raw)
+	if !ok {
 		return raw // 非数值原样(str/bool 等)
 	}
 	if st != nil {
 		if st.dateXf[xf] {
-			return excelSerialToTime(f).Format("2006-01-02 15:04:05")
+			return excelSerialToTime(ratToFloat(r)).Format("2006-01-02 15:04:05")
 		}
 		if st.percentXf[xf] {
-			return strconv.FormatFloat(f*100, 'f', 2, 64) + "%"
+			return percentRat(r) + "%"
 		}
 	}
-	// 普通数值:整数不带小数点;小数保留至多 6 位有效且去尾零
-	if f == math.Trunc(f) && math.Abs(f) < 1e15 {
-		return strconv.FormatInt(int64(f), 10)
-	}
-	return strings.TrimRight(strings.TrimRight(strconv.FormatFloat(f, 'f', 6, 64), "0"), ".")
+	return renderDecimal(r)
 }
 
 // excelSerialToTime Excel 序列号 → 时间(1900 日期系统,含 1900-02-29 假闰日的偏移修正)。
