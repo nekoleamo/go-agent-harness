@@ -17,3 +17,8 @@ exclude_global: false # 编码角色保留全局编码规范
 skills:
   - minimal-change
   - self-check-list
+# 工具收窄(P2-2e):编程角色几乎不砍 —— 但"写代码"不需要跨会话记忆自动注入。
+tools_exclude:
+  - memory
+  - list_roles
+  - read_role

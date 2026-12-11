@@ -12,3 +12,12 @@ exclude_global: true # 财务场景不需要编码规范类全局指令
 skills:
   - three-statement-tie
   - number-provenance
+# 工具收窄(P2-2e):财务要读表、跑口径,但**不写代码、不改文件** —— 报告由文档工具落,
+# 改文件该走用户自己或编程角色。与分档叠加后,财务的工具段只剩常驻里最小的那一撮。
+tools_exclude:
+  - file_write # 报告由文档工具落;改文件该走用户自己或编程角色
+  - file_edit
+  - todo # 财务的活是"按表对口径",不是攒待办;清单留着只会让模型跑偏
+  - memory # 财务口径必须可追到来源,不靠跨会话记忆自动注入
+  - list_roles
+  - read_role

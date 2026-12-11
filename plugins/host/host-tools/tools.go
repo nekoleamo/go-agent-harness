@@ -26,8 +26,14 @@ func (p *Plugin) Start(c sdk.Ctx, m *sdk.Manifest) (sdk.Disposer, error) {
 		tier: map[string]sdk.ToolTier{}, activated: map[string]bool{}}
 	// 分档声明先落表再 Provide:**插件启动顺序不保证**,先声明后注册/先注册后声明都要落对。
 	if m != nil {
+		// core 两张表合并:一张是用户口径,一张是机制必需/提示指名(P2-2d)。
+		r.SetCore(append(stringList(m.Data["core_tools"]), stringList(m.Data["core_tools_extra"])...))
+		if v, ok := m.Data["defer_rest"].(bool); ok && v {
+			r.mu.Lock()
+			r.deferRest = true
+			r.mu.Unlock()
+		}
 		r.SetDeferred(stringList(m.Data["deferred_tools"]))
-		r.SetCore(stringList(m.Data["core_tools"]))
 	}
 	// catalogue 声明(system.catalogue 由 boot 提供;测试/极简宿主没有就是"没有声明")。
 	var cat map[string]sdk.PluginInfo
@@ -40,8 +46,11 @@ func (p *Plugin) Start(c sdk.Ctx, m *sdk.Manifest) (sdk.Disposer, error) {
 		return nil, err
 	}
 	// 两个分档工具自身必须是 core(否则模型连"怎么打开工具"都看不到)。
+	// 在 defer_rest 模式下这条**必须显式声明**:未被 core 表列出的工具一律按需 —— 不写,
+	// 打开工具的那两个工具自己会被锁进"未打开"里(结构性死锁:只有激活后才看得见激活器)。
 	d1 := r.Register(&toolDiscover{r: r})
 	d2 := r.Register(&toolActivate{r: r})
+	r.SetCore(builtinTierTools)
 	return func() { d2(); d1() }, nil
 }
 
@@ -84,6 +93,11 @@ type reg struct {
 	forcedCore     map[string]bool
 	tier           map[string]sdk.ToolTier // 注册时算定的分档
 	activated      map[string]bool         // deferred 且已激活
+	// deferRest 未在 core 表里出现过的一律按需(P2-2d 的「其余 deferred」)。
+	// 为什么需要这个模式:靠人工枚举 deferred 名单迟早漏(新增一个工具默认就成了常驻,
+	// 而"前缀变大"这件事在评审里几乎看不见);反过来只列 core 是**有界**的 —— 漏一个
+	// core 工具会立刻被使用中发现,漏一个 deferred 只是多占几十字节。
+	deferRest bool
 }
 
 // toolFilter 可见性判定函数的包装体(只为取得可比较的身份)。
@@ -437,6 +451,9 @@ func (r *reg) tierOf(def sdk.ToolDefinition) sdk.ToolTier {
 	if def.Tier == sdk.TierDeferred {
 		return sdk.TierDeferred
 	}
+	if r.deferRest {
+		return sdk.TierDeferred
+	}
 	return sdk.TierCore
 }
 
@@ -449,8 +466,10 @@ func (r *reg) SetDeferred(names []string) {
 		if n == "" {
 			continue
 		}
+		if r.forcedCore[n] {
+			continue // core 表优先(文档口径:core_tools > deferred_tools)
+		}
 		r.forcedDeferred[n] = true
-		delete(r.forcedCore, n)
 		if t, ok := r.tools[n]; ok {
 			r.tier[n] = r.tierOf(t.Definition())
 		}
@@ -512,6 +531,9 @@ func (r *reg) Activate(name string) error {
 //
 // 激活即**真注册**(走同一次 registry):不做"代理工具"这种间接层,否则 approval_tools
 // 的逐工具规则会被一个间接名整体绕过(与 mcp_call 当年那个洞同类)。
+
+// builtinTierTools 分档机制自带的两个工具(恒常驻;见 Start 的说明)。
+var builtinTierTools = []string{"tool_discover", "tool_activate"}
 
 // toolDiscover 列出未激活的按需工具(名字 + 一句话)。
 type toolDiscover struct{ r *reg }

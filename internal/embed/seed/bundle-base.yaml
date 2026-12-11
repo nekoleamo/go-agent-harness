@@ -1,4 +1,4 @@
-# seed-version: 39 # 样板版本:新增 base 能力条目(host-* 等)时 +1(39:host-schedule 默认停用(配置层 enabled: false,存量计划保留不删,重开 = 项目 bundle patch 置 enabled: true);38:host-memory 失败触发(data.fail_trigger=on|off 默认 on;fail_threshold 至少 2、每次触发后翻倍;重复失败只提 pitfall 候选,不直写);37:host-memory 自动生成(data.extract=rule:回合结束规则闸命中才提取一次;白名单直写+其余候选);36:host-memory 自动调取(data.retrieve=per_step 按当前用户消息检索 top-K 注入 / retrieve_budget / top_k);35:host-tool-offload 默认豁免 file_read(它自带行预算);34:新增 acp-client 出站 ACP(默认停用,需配 runners);33:新增 host-tool-offload 工具结果分流(limit=0 关闭);32:新增 host-llm-summary(滚动摘要的模型摘要实现,token-compress 侧 data.llm_summary 控制);31:token-compress 折叠深度可配(fold_target_ratio/min_fold_ratio;缺省行为不变);30:新增 tool-image 图像工具(image_ops 七动作);29:新增 host-memory 跨会话记忆;28:新增 host-roles 角色切换/技能挂载;27:host-agent-loop 增 data.max_steps(缺省 0 = 不限,此前硬编码 10);26:token-compress 阈值改按窗口比例(trigger_ratio/max_tokens/chars_per_token);25:host-internal-commands 增 export_open_browser;24:新增 tool-schedule 定时计划工具),老用户自动升级(备份后覆盖)
+# seed-version: 40 # 样板版本:新增 base 能力条目(host-* 等)时 +1(40:工具分档默认表(host-tools 的 core_tools/defer_rest)+ 原文缓存两项(host-tool-offload 的 cache_retain_days/cache_max_bytes);39:host-schedule 默认停用(配置层 enabled: false,存量计划保留不删,重开 = 项目 bundle patch 置 enabled: true);38:host-memory 失败触发(data.fail_trigger=on|off 默认 on;fail_threshold 至少 2、每次触发后翻倍;重复失败只提 pitfall 候选,不直写);37:host-memory 自动生成(data.extract=rule:回合结束规则闸命中才提取一次;白名单直写+其余候选);36:host-memory 自动调取(data.retrieve=per_step 按当前用户消息检索 top-K 注入 / retrieve_budget / top_k);35:host-tool-offload 默认豁免 file_read(它自带行预算);34:新增 acp-client 出站 ACP(默认停用,需配 runners);33:新增 host-tool-offload 工具结果分流(limit=0 关闭);32:新增 host-llm-summary(滚动摘要的模型摘要实现,token-compress 侧 data.llm_summary 控制);31:token-compress 折叠深度可配(fold_target_ratio/min_fold_ratio;缺省行为不变);30:新增 tool-image 图像工具(image_ops 七动作);29:新增 host-memory 跨会话记忆;28:新增 host-roles 角色切换/技能挂载;27:host-agent-loop 增 data.max_steps(缺省 0 = 不限,此前硬编码 10);26:token-compress 阈值改按窗口比例(trigger_ratio/max_tokens/chars_per_token);25:host-internal-commands 增 export_open_browser;24:新增 tool-schedule 定时计划工具),老用户自动升级(备份后覆盖)
 # base bundle:对齐 dsh-base,一切功能皆插件的共享第一层。
 # M1 阶段条目仅记录意图;对应插件工厂在 M2 base bundle 落地。
 name: base
@@ -35,6 +35,11 @@ entries:
     # 只能二选一。0 = 关闭(回到整份进上下文,不需要改代码)。
     data:
       limit: 20000 # 单条结果预算(字符)≈5k token;只碰真正会撑爆上下文的大结果。
+      # 原文缓存(P2-2a):被省略的原文落 $GAH_HOME/cache/offload/<sha256>.txt,模型与界面
+      # 都按 offload_id 分段取回(同一份缓存,逐字节一致)。缓存有界:保留期与单文件上限
+      # 都可配 —— 0 = 默认(7 天 / 8 MiB)。超上限**不落盘**并在结果里如实写明"没缓存"。
+      cache_retain_days: 7
+      cache_max_bytes: 8388608
         # 0 = 关闭;正数必须 >= 4000(更小的预算只会把结果切成碎片,模型会去猜被省略的
         # 部分 —— 这类配置错误在启动时显式报错,不静默生效)。
       # file_read 豁免:它自带**精确**的行预算(默认 2000 行、上限 20000 行,超限时自己
@@ -42,6 +47,30 @@ entries:
       # 把它腰斩成头+尾会让"我明明读过这一段"变成幻觉来源。要更大就让它自己传 limit。
       skip_tools: [file_read]
   - id: host-tools
+    # 工具分档(P1-1e 机制 / P2-2d 默认表):core 随每轮 schema 下发,deferred 只进一行清单,
+    # 模型需要时先 tool_discover 看名字、tool_activate 打开 —— 激活后**仍是同一次真实注册**
+    # (不做代理工具),审批/沙箱/超时与常驻工具完全一致。
+    # 为什么要有这张表:45 个工具的 schema ≈ 20 KB,是每轮固定前缀里最沉的一块;而其中
+    # 文档/图像/子代理/工作流/网页/文件管理这些**偶发**能力,大多数回合一次都用不到。
+    # 覆盖关系(优先级从高到低):data.core_tools → data.deferred_tools → 工具自述 Tier →
+    # plugins/catalogue 的 deferredTools 表(外部插件用得上最后那层)。
+    # 改这张表要同时想清楚两件事:① 这个工具是不是「每轮都可能用」;② 是否在系统提示里被
+    # 指名要求先调(被指名的必须 core,否则提示会教模型去调一个它看不见的工具)。
+    data:
+      core_tools: [file_read, file_write, file_edit, shell, todo, ask_user_question, read_document, memory]
+        # 上面这 8 个 = 用户拍板的 core(P2-2d)。下面这些是"机制必需 / 提示里被指名"的:
+        #   tool_discover / tool_activate —— 分档工具自身(不可见就没有打开工具的办法);
+        #   read_recipe —— 领域包提示里写了"先用 read_recipe 取全文";
+        #   list_skills / read_skill / list_roles / read_role —— 技能/角色索引与读全文,被提示指名。
+      core_tools_extra: [tool_discover, tool_activate, read_recipe, list_skills, read_skill, list_roles, read_role]
+        # 说明:真正生效的是 core_tools + core_tools_extra 两张表合并(上面一张是用户口径,
+        # 这张是机制口径 —— 分开写,是为了将来"用户口径"变化时不至于把机制工具一起改丢)。
+      defer_rest: true
+        # 未出现在上面 core 表里的工具一律按需(「其余 deferred」)。
+        # 为什么不反过来枚举 deferred:枚举会漏 —— 新插件一装就默默变成常驻,而"前缀变大"
+        # 在评审里几乎看不见;只列 core 是有界的(漏一个 core 会立刻被发现,漏一个 deferred
+        # 只是多占几十字节)。新增工具时默认走按需,除非它每轮都会用。
+        # 四类领域角色在此基础上再按 tools_exclude 收窄(见 P2-2e)。
   - id: host-system-prompt
   - id: host-llm
   - id: llm-openai-compat

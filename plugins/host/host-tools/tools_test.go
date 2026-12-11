@@ -413,3 +413,53 @@ func TestDiscoverActivateTools(t *testing.T) {
 		t.Fatalf("未知名字应给可操作回执:%v %v", out, err)
 	}
 }
+
+// TestDeferRestMode 「其余 deferred」:只有 core 表里的留常驻,未列的一律按需(P2-2d)。
+// 反向验证:去掉 defer_rest 的读取 ⇒ 未列工具回到 core,本用例红。
+func TestDeferRestMode(t *testing.T) {
+	c := newCtx(t)
+	if _, err := (&Plugin{}).Start(c, &sdk.Manifest{Data: map[string]any{
+		"core_tools":       []any{"keep"},
+		"core_tools_extra": []any{"also"},
+		"defer_rest":       true,
+		"deferred_tools":   []any{"keep"}, // core 优先于 deferred(core 表赢)
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	var tools sdk.ToolRegistry
+	if err := c.Inject("ctx.tools", &tools); err != nil {
+		t.Fatal(err)
+	}
+	tc := tools.(sdk.ToolTierController)
+	tools.Register(&namedTierTool{name: "keep"})
+	tools.Register(&namedTierTool{name: "also"})
+	tools.Register(&namedTierTool{name: "other"}) // 未列 → 按需
+	got := toolNames(tools.List())
+	for _, want := range []string{"keep", "also", "tool_discover", "tool_activate"} {
+		if !slices.Contains(got, want) {
+			t.Fatalf("%s 应常驻:%v", want, got)
+		}
+	}
+	if slices.Contains(got, "other") {
+		t.Fatalf("未列出的工具应按需:%v", got)
+	}
+	if !hasName(tc.Deferred(), "other") {
+		t.Fatalf("other 应在按需清单里:%v", tc.Deferred())
+	}
+}
+
+// TestDeferRestOffIsLegacy defer_rest 不写(或 false)= 旧行为:未列的仍是 core。
+func TestDeferRestOffIsLegacy(t *testing.T) {
+	c := newCtx(t)
+	if _, err := (&Plugin{}).Start(c, &sdk.Manifest{Data: map[string]any{"core_tools": []any{"keep"}}}); err != nil {
+		t.Fatal(err)
+	}
+	var tools sdk.ToolRegistry
+	if err := c.Inject("ctx.tools", &tools); err != nil {
+		t.Fatal(err)
+	}
+	tools.Register(&namedTierTool{name: "other"})
+	if !slices.Contains(toolNames(tools.List()), "other") {
+		t.Fatal("没开 defer_rest 时未列工具应保持 core(向后兼容)")
+	}
+}

@@ -12,3 +12,10 @@ exclude_global: true # 写文档不需要逐文件的编码规范
 skills:
   - runnable-commands
   - prerequisites
+# 工具收窄(P2-2e):写作要读材料、要写成稿,但**不跑代码、不动别人文件**。
+tools_exclude:
+  - shell
+  - file_delete
+  - memory
+  - list_roles
+  - read_role

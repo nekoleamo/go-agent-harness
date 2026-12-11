@@ -7,3 +7,10 @@ exclude_global: true # 行政场景不需要编码规范类全局指令
 # skills 语义:未写该键 = 使用默认技能池;写则**替换**默认池。这里只列本角色私有技能。
 skills:
   - meeting-minutes
+# 工具收窄(P2-2e):行政只处理文档与日程,不碰代码执行与文件管理。
+tools_exclude:
+  - shell
+  - file_edit
+  - memory
+  - list_roles
+  - read_role
