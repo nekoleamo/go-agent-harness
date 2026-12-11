@@ -14,6 +14,7 @@ package hostintcmd
 
 import (
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 
@@ -41,6 +42,8 @@ func (h *Host) cmdMemory(args []string) (string, error) {
 		return h.memoryPrune(rest)
 	case "history":
 		return h.memoryHistory(rest)
+	case "import":
+		return h.memoryImport(rest)
 	case "status":
 		// 显式 status 子命令:没有它的话 `/memory status` 会掉到 default 分支,被当成
 		// 「用户要记的内容」写进记忆 —— 一个看起来成功、实际记了句 "status" 的静默失效。
@@ -297,7 +300,7 @@ func (h *Host) memoryStatus(ms sdk.MemoryService) (string, error) {
 			cand = fmt.Sprintf(",待确认候选 %d 条(上限 %d;今日已提 %d/%d)", used, limit, today, todayLimit)
 		}
 	}
-	return fmt.Sprintf("记忆:%s;用户级 %d 条,本项目 %d 条%s;注入预算 %d 字节%s%s%s%s%s\n  /memory status     本页概览(含最近一次自动调取)\n  /memory add <内容>  记住一条\n  /memory list       看全部(新的在前)\n  /memory rm <序号>  删一条\n  /memory rm --from <会话>  按来源整段删\n  /memory on|off     开/关注入\n  /memory propose <内容>  提一条候选(确认后才进上下文)\n  /memory candidates / accept <序号> / accept-all / reject <序号>\n  /memory list --kind <类型> --auto --stale <天数>  过滤(自动写入的一眼可辨)\n  /memory history    看历史语料(只读,来源:mnemo 历史库)\n  /memory prune [天数]  清理会话检索库(默认保留 180 天;结论层记忆不动)\n  /memory extract status  自动提取状态(该能力已下线:本构建不接大模型)",
+	return fmt.Sprintf("记忆:%s;用户级 %d 条,本项目 %d 条%s;注入预算 %d 字节%s%s%s%s%s\n  /memory status     本页概览(含最近一次自动调取)\n  /memory add <内容>  记住一条\n  /memory list       看全部(新的在前)\n  /memory rm <序号>  删一条\n  /memory rm --from <会话>  按来源整段删\n  /memory on|off     开/关注入\n  /memory propose <内容>  提一条候选(确认后才进上下文)\n  /memory candidates / accept <序号> / accept-all / reject <序号>\n  /memory list --kind <类型> --auto --stale <天数>  过滤(自动写入的一眼可辨)\n  /memory history    看历史语料(只读,来源:mnemo 历史库)\n  /memory import <文件>  导入 mnemo sync export 的结论层(一次性)\n  /memory prune [天数]  清理会话检索库(默认保留 180 天;结论层记忆不动)\n  /memory extract status  自动提取状态(该能力已下线:本构建不接大模型)",
 		onoff(ms.Enabled()), len(ms.List()), len(h.memoryProjectLines(ms)), cand, ms.Budget(),
 		retrieveStatusLine(ms), ledgerStatusLine(ms), extractStatusLine(ms), failTriggerStatusLine(ms), toolStatsLine(ms)), nil
 }
@@ -408,6 +411,37 @@ func (h *Host) memoryExtract(ms sdk.MemoryService, arg string) (string, error) {
 	default:
 		return "", errString("用法:/memory extract status|off(自动提取已下线,on 不再可用)")
 	}
+}
+
+// memoryImport `/memory import <文件>`:把 `mnemo sync export` 的 NDJSON 结论层导进本机库。
+//
+// 为什么是命令而不是自动:导入是**一次性**动作,且它会改变检索语料 —— 用户应当明确说
+// "把这台机器的结论搬过来",而不是某天发现历史笔记自己出现了。
+func (h *Host) memoryImport(path string) (string, error) {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return "", errString("用法:/memory import <文件>(mnemo sync export 的 NDJSON 产物)")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return "", errString("打不开文件: " + err.Error())
+	}
+	defer f.Close()
+	st, err := memostore.Open()
+	if err != nil {
+		return "", errString("记忆库打开失败: " + err.Error())
+	}
+	defer st.Close()
+	rep, err := st.ImportSyncNDJSON(f)
+	if err != nil {
+		return "", errString("导入失败(已导入的部分保留): " + err.Error())
+	}
+	notes, facts, pages, _ := st.SyncStats()
+	return fmt.Sprintf("导入完成:笔记 +%d(重复 %d)、事实 +%d(重复 %d)、页 +%d(重复 %d);"+
+		"跳过 %d 行(合成问/声明边/坏行)。\n当前历史语料共 %d 条笔记 / %d 条事实 / %d 个页;"+
+		"它们**只读**,不进上下文、不参与候选/回填(看用 /memory history)",
+		rep.Notes, rep.NotesDup, rep.Facts, rep.FactsDup, rep.Pages, rep.PagesDup, rep.Skipped,
+		notes, facts, pages), nil
 }
 
 // memoryHistory `/memory history`:看从旧库导入的历史语料(**只读**,不参与注入/候选/回流)。

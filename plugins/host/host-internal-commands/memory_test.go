@@ -1006,3 +1006,35 @@ func TestCmdMemoryPruneOpenFailure(t *testing.T) {
 		t.Fatalf("应明说没有历史语料: %s", out)
 	}
 }
+
+// TestCmdMemoryImport 导入命令面:成功报三类增量与总量、重复导入全 0、坏路径显式报错。
+func TestCmdMemoryImport(t *testing.T) {
+	h := memHost(t)
+	if _, err := h.cmdMemory([]string{"import"}); err == nil {
+		t.Fatal("缺参数应报错")
+	}
+	if _, err := h.cmdMemory([]string{"import", filepath.Join(t.TempDir(), "没有这个文件")}); err == nil {
+		t.Fatal("坏路径应报错")
+	}
+	f := filepath.Join(t.TempDir(), "sync.ndjson")
+	if err := os.WriteFile(f, []byte(
+		`{"kind":"note","note":{"project":"p","kind":"decision","state":"accepted","text":"交付前先跑测试","created_at":1,"updated_at":2}}`+"\n"+
+			`{"kind":"fact","fact":{"project":"p","subject":"build","claim":"构建走 sandbox","state":"active"}}`+"\n"+
+			`{"kind":"query","query":{"q":"跳过"}}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := h.cmdMemory([]string{"import", f})
+	if err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	if !strings.Contains(out, "笔记 +1") || !strings.Contains(out, "事实 +1") || !strings.Contains(out, "只读") {
+		t.Fatalf("回执应报增量并说明只读: %s", out)
+	}
+	out, err = h.cmdMemory([]string{"import", f})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "笔记 +0") {
+		t.Fatalf("重复导入应全 0: %s", out)
+	}
+}

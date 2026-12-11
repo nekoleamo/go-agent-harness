@@ -224,6 +224,7 @@ func (h *Host) specs() []sdk.CommandSpec {
 						{Value: "accept-all", Desc: "全部转正"},
 						{Value: "reject-all", Desc: "清空候选池"},
 						{Value: "history", Desc: "看历史语料(只读,带来源)"},
+						{Value: "import", Desc: "导入 mnemo sync export 的结论层"},
 						{Value: "prune", Desc: "清理会话检索库(默认保留 180 天)"},
 						{Value: "extract", Desc: "自动提取状态(该能力已下线)"},
 					}
@@ -254,6 +255,9 @@ func (h *Host) specs() []sdk.CommandSpec {
 
 					case "history":
 						return []string{"--project <key>?"}
+
+					case "import":
+						return []string{"<文件路径>"}
 					case "scope":
 						return []string{"<一句话:这个文件收什么> | --clear"}
 					case "probe":
