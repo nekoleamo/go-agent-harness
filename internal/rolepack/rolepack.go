@@ -5,6 +5,12 @@
 //	role.yaml                               角色定义(原样搬运,不重排/不丢手写注释)
 //	AGENTS.md                               工作规则(可缺)
 //	skills/<名>/SKILL.md                    角色私有技能(可多个)
+//	templates/<名>                          模板与主数据(可缺;二进制允许,单个 ≤ 4 MiB)
+//	recipes/<名>.star                       Starlark 配方(可缺;单个 ≤ 64 KiB)
+//
+// 后两类是 2026-12-11(P1-1b)加的:领域定制要能带走「一张空白表 + 一段编排」,
+// 否则换个领域仍得写代码。它们走**同一套**白名单解包 + 段级路径校验 + 三层上限 + 整体回滚,
+// 不新起第二条解包路径(路径/名字/上限的实现都在 internal/roles 的 assets.go)。
 //
 // 为什么是 zip:角色不是单个文件 —— 定义 + 规则 + 私有技能是一整棵目录,单文件分享必须能
 // 无损装下它,而标准库 archive/zip 零新依赖(便携红线:单一静态二进制)。
@@ -115,6 +121,28 @@ func exportAt(id string, now time.Time) ([]byte, error) {
 		}
 		entries = append(entries, packEntry{skillEntry(name), []byte(body)})
 	}
+	tplNames, err := roles.ListTemplates(id)
+	if err != nil {
+		return nil, fmt.Errorf("读取模板清单失败: %w", err)
+	}
+	for _, name := range tplNames {
+		body, err := roles.ReadTemplate(id, name)
+		if err != nil {
+			return nil, fmt.Errorf("读取模板 %s 失败: %w", name, err)
+		}
+		entries = append(entries, packEntry{templateEntry(name), body})
+	}
+	recipeNames, err := roles.ListRecipes(id)
+	if err != nil {
+		return nil, fmt.Errorf("读取配方清单失败: %w", err)
+	}
+	for _, name := range recipeNames {
+		body, err := roles.ReadRecipe(id, name)
+		if err != nil {
+			return nil, fmt.Errorf("读取配方 %s 失败: %w", name, err)
+		}
+		entries = append(entries, packEntry{recipeEntry(name), body})
+	}
 	for _, e := range entries {
 		// Modified 统一取导出时刻(不用各文件 mtime:包内容才是有意义的,打包机的时钟噪声不是)。
 		hdr := &zip.FileHeader{Name: e.name, Method: zip.Deflate, Modified: now}
@@ -152,6 +180,8 @@ type ImportResult struct {
 	Name       string   `json:"name"`
 	AgentsLen  int      `json:"agents_bytes"`
 	Skills     []string `json:"skills"`
+	Templates  []string `json:"templates,omitempty"`   // 模板名(带扩展名)
+	Recipes    []string `json:"recipes,omitempty"`     // 配方名(不带 .star)
 	Replaced   bool     `json:"replaced"`              // 是否覆盖了已有角色
 	BackupName string   `json:"backup_name,omitempty"` // 被覆盖那份在回收站里的条目名
 	Manifest   Manifest `json:"manifest"`
@@ -241,12 +271,31 @@ func Import(data []byte, opts ImportOptions) (ImportResult, error) {
 			return ImportResult{}, fmt.Errorf("角色包里技能 %s 的 frontmatter name 是 %s,与目录名不一致", sk.name, fn)
 		}
 	}
+	for _, a := range st.templates {
+		if err := roles.ValidateAssetName(a.name); err != nil {
+			return ImportResult{}, fmt.Errorf("角色包含非法模板名: %w", err)
+		}
+		if len(a.body) > roles.MaxTemplateBytes {
+			return ImportResult{}, fmt.Errorf("角色包里的模板 %s 超上限:%d 字节 > %d 字节(本机写入同样会拒)",
+				a.name, len(a.body), roles.MaxTemplateBytes)
+		}
+	}
+	for _, a := range st.recipes {
+		if err := roles.ValidateRecipeName(a.name); err != nil {
+			return ImportResult{}, fmt.Errorf("角色包含非法配方名: %w", err)
+		}
+		if len(a.body) > roles.MaxRecipeBytes {
+			return ImportResult{}, fmt.Errorf("角色包里的配方 %s 超上限:%d 字节 > %d 字节", a.name, len(a.body), roles.MaxRecipeBytes)
+		}
+	}
 	store := roles.Store{}
 	res := ImportResult{ID: id, Name: spec.Name, AgentsLen: len(st.agents), Manifest: st.manifest}
 	res.Skills = skillNames(st.skills)
 	if res.Skills == nil {
 		res.Skills = []string{}
 	}
+	res.Templates = assetNames(st.templates)
+	res.Recipes = assetNames(st.recipes)
 	// 目标位置若被一个**同名文件**(或软链)占着:显式拒绝 —— Exist 只认目录(判否),
 	// 直接往下走会先写失败、再由回滚 RemoveAll **把用户那个文件删掉**(回滚不该销毁外物)。
 	if fi, err := os.Lstat(roles.Dir(id)); err == nil && !fi.IsDir() {
@@ -265,7 +314,7 @@ func Import(data []byte, opts ImportOptions) (ImportResult, error) {
 		res.Replaced, res.BackupName = true, backup
 	}
 	// —— 落盘(失败整体回滚) ——
-	if err := writeRole(id, spec, st.agents, st.skills); err != nil {
+	if err := writeRole(id, spec, st.agents, st.skills, st.templates, st.recipes); err != nil {
 		return ImportResult{}, rollback(store, id, res.BackupName, err)
 	}
 	return res, nil
@@ -273,7 +322,7 @@ func Import(data []byte, opts ImportOptions) (ImportResult, error) {
 
 // writeRole 定义 → 规则 → 技能(每一步都是既有的原子写与校验入口,不另起一套)。
 // 参数名 ownSkills 而不是 skills:包名 skills 在文里要用,同名参数会把它遮住。
-func writeRole(id string, spec sdk.RoleSpec, agents []byte, ownSkills []roleSkill) error {
+func writeRole(id string, spec sdk.RoleSpec, agents []byte, ownSkills []roleSkill, templates, recipes []roleAsset) error {
 	spec.ID = id
 	store := roles.Store{} // 复合字面量不能直接出现在 if 的初始化语句里(Go 语法限制)
 	if err := store.Save(spec); err != nil {
@@ -287,6 +336,16 @@ func writeRole(id string, spec sdk.RoleSpec, agents []byte, ownSkills []roleSkil
 	for _, sk := range ownSkills {
 		// 走 Library.Write:技能名/frontmatter 一致性/上限/原子写全在同一处,导入不是第二套实现。
 		if err := skills.ForRole(id).Write(sk.name, string(sk.body), false); err != nil {
+			return err
+		}
+	}
+	for _, tpl := range templates {
+		if err := roles.SaveTemplate(id, tpl.name, tpl.body); err != nil {
+			return err
+		}
+	}
+	for _, rec := range recipes {
+		if err := roles.SaveRecipe(id, rec.name, rec.body); err != nil {
 			return err
 		}
 	}
@@ -321,10 +380,18 @@ type roleSkill struct {
 
 // packState 已解析并校验过"结构"的角色包(内容层校验在 Import 里做,以便先算清目标 ID)。
 type packState struct {
-	manifest Manifest
-	def      []byte
-	agents   []byte
-	skills   []roleSkill
+	manifest  Manifest
+	def       []byte
+	agents    []byte
+	skills    []roleSkill
+	templates []roleAsset // 模板(名字含扩展名)
+	recipes   []roleAsset // 配方(名字不含 .star)
+}
+
+// roleAsset 包里一个数据条目(模板或配方):名字 + 正文。
+type roleAsset struct {
+	name string
+	body []byte
 }
 
 // readPack 白名单式读取包内容(结构/格式版本/上限/重复/路径形态)。
@@ -366,10 +433,26 @@ func readPack(zr *zip.Reader) (packState, error) {
 			}
 			st.agents = raw
 		default:
+			if tpl, ok := parseTemplateEntry(name); ok {
+				raw, err := readEntry(f, roles.MaxTemplateBytes+1, &total) // +1:超限也要读出来才能报"超了多少"
+				if err != nil {
+					return st, err
+				}
+				st.templates = append(st.templates, roleAsset{name: tpl, body: raw})
+				continue
+			}
+			if rec, ok := parseRecipeEntry(name); ok {
+				raw, err := readEntry(f, roles.MaxRecipeBytes+1, &total)
+				if err != nil {
+					return st, err
+				}
+				st.recipes = append(st.recipes, roleAsset{name: rec, body: raw})
+				continue
+			}
 			skill, ok := parseSkillEntry(name)
 			if !ok {
-				return st, fmt.Errorf("角色包含不认识的条目:%s(只接受 %s / %s / %s / skills/<名>/SKILL.md)",
-					name, ManifestName, roles.FileName, roles.AgentsName)
+				return st, fmt.Errorf("角色包含不认识的条目:%s(只接受 %s / %s / %s / skills/<名>/SKILL.md / "+
+					"templates/<名> / recipes/<名>%s)", name, ManifestName, roles.FileName, roles.AgentsName, roles.RecipeExt)
 			}
 			raw, err := readEntry(f, skills.MaxBytes+1, &total)
 			if err != nil {
@@ -389,6 +472,8 @@ func readPack(zr *zip.Reader) (packState, error) {
 		return st, fmt.Errorf("角色包缺 %s", roles.FileName)
 	}
 	sort.Slice(st.skills, func(i, j int) bool { return st.skills[i].name < st.skills[j].name })
+	sort.Slice(st.templates, func(i, j int) bool { return st.templates[i].name < st.templates[j].name })
+	sort.Slice(st.recipes, func(i, j int) bool { return st.recipes[i].name < st.recipes[j].name })
 	return st, nil
 }
 
@@ -459,6 +544,46 @@ func parseSkillEntry(name string) (string, bool) {
 		return "", false
 	}
 	return seg, true
+}
+
+// parseTemplateEntry 严格解析 templates/<名>(不认嵌套目录、不认空名)。
+func parseTemplateEntry(name string) (string, bool) {
+	rest, ok := strings.CutPrefix(name, roles.TemplatesDirName+"/")
+	if !ok || rest == "" || strings.Contains(rest, "/") {
+		return "", false
+	}
+	return rest, true
+}
+
+// templateEntry 包内模板条目名(与 parseTemplateEntry 必须成对)。
+func templateEntry(name string) string { return roles.TemplatesDirName + "/" + name }
+
+// parseRecipeEntry 严格解析 recipes/<名>.star(返回不带扩展名的名字)。
+func parseRecipeEntry(name string) (string, bool) {
+	rest, ok := strings.CutPrefix(name, roles.RecipesDirName+"/")
+	if !ok {
+		return "", false
+	}
+	base, ok := strings.CutSuffix(rest, roles.RecipeExt)
+	if !ok || base == "" || strings.Contains(base, "/") {
+		return "", false
+	}
+	return base, true
+}
+
+// recipeEntry 包内配方条目名(与 parseRecipeEntry 必须成对)。
+func recipeEntry(name string) string { return roles.RecipesDirName + "/" + name + roles.RecipeExt }
+
+// assetNames 资产名清单(供回执;顺序已按名字典序)。
+func assetNames(list []roleAsset) []string {
+	if len(list) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(list))
+	for _, a := range list {
+		out = append(out, a.name)
+	}
+	return out
 }
 
 // skillEntry 包内技能条目名(与 parseSkillEntry 必须成对)。

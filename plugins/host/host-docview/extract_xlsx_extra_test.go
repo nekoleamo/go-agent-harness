@@ -39,7 +39,7 @@ func xlsxAnnFixture(t *testing.T, extra map[string][]byte) map[string][]byte {
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
 <cols><col min="3" max="3" hidden="1"/></cols>
 <sheetData>
-<row r="1"><c r="A1" t="inlineStr"><is><t>科目</t></is></c></row>
+<row r="1"><c r="A1" t="inlineStr"><is><t>项目</t></is></c></row>
 <row r="2" hidden="1"><c r="A2" t="inlineStr"><is><t>隐藏行内容</t></is></c></row>
 </sheetData>
 <drawing r:id="rIdDraw"/></worksheet>`),

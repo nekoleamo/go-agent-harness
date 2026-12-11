@@ -52,6 +52,13 @@ func mkRole(t *testing.T, id string) sdk.RoleSpec {
 			t.Fatal(err)
 		}
 	}
+	// 两类随包数据(P1-1b):一张二进制模板 + 一段配方
+	if err := roles.SaveTemplate(id, "汇总表.xlsx", []byte("PK\x03\x04\x00\x00binary")); err != nil {
+		t.Fatal(err)
+	}
+	if err := roles.SaveRecipe(id, "check", []byte("def run(ctx):\n    return 1\n")); err != nil {
+		t.Fatal(err)
+	}
 	got, err := store.Get(id)
 	if err != nil {
 		t.Fatal(err)
@@ -144,6 +151,19 @@ func TestExportImportRoundTrip(t *testing.T) {
 			t.Fatalf("技能 %s 往返后不一致: %q %v", name, got, err)
 		}
 	}
+	// 模板与配方:名字与字节都要逐字回来(模板是二进制,别拿字符串相等混过去)
+	if !reflect.DeepEqual(res.Templates, []string{"汇总表.xlsx"}) {
+		t.Fatalf("导入回执的模板:%v", res.Templates)
+	}
+	if !reflect.DeepEqual(res.Recipes, []string{"check"}) {
+		t.Fatalf("导入回执的配方:%v", res.Recipes)
+	}
+	if got, err := roles.ReadTemplate("alpha", "汇总表.xlsx"); err != nil || string(got) != "PK\x03\x04\x00\x00binary" {
+		t.Fatalf("模板往返不一致:%q %v", got, err)
+	}
+	if got, err := roles.ReadRecipe("alpha", "check"); err != nil || string(got) != "def run(ctx):\n    return 1\n" {
+		t.Fatalf("配方往返不一致:%q %v", got, err)
+	}
 	// 导入的包再导一次:内容等价(技能的确定性由下面的固定时钟用例钉住)
 	pack2, err := Export("alpha")
 	if err != nil {
@@ -178,7 +198,8 @@ func TestExportDeterministic(t *testing.T) {
 	for _, f := range zr.File {
 		names = append(names, f.Name)
 	}
-	want := []string{ManifestName, roles.FileName, roles.AgentsName, "skills/skill-a/SKILL.md", "skills/skill-b/SKILL.md"}
+	want := []string{ManifestName, roles.FileName, roles.AgentsName, "skills/skill-a/SKILL.md", "skills/skill-b/SKILL.md",
+		"templates/汇总表.xlsx", "recipes/check.star"} // 顺序固定:清单→定义→规则→技能→模板→配方
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("包内条目顺序/集合:%v", names)
 	}
@@ -297,6 +318,16 @@ func TestImportRejectsBadPackages(t *testing.T) {
 		{"技能名非法", zipOf(t, append(append([][2]string{}, ok...), [2]string{"skills/Bad/SKILL.md", "x"})), "非法技能名"},
 		{"技能超限", zipOf(t, append(append([][2]string{}, ok...),
 			[2]string{"skills/skill-a/SKILL.md", strings.Repeat("x", skills.MaxBytes+1)})), "超上限"},
+		{"模板嵌一层", zipOf(t, append(append([][2]string{}, ok...), [2]string{"templates/a/b.xlsx", "x"})), "不认识的条目"},
+		{"模板路径穿越", zipOf(t, append(append([][2]string{}, ok...), [2]string{"templates/../evil.xlsx", "x"})), "路径穿越"},
+		{"模板名点开头", zipOf(t, append(append([][2]string{}, ok...), [2]string{"templates/.hidden", "x"})), "以点开头"},
+		{"模板超限", zipOf(t, append(append([][2]string{}, ok...),
+			[2]string{"templates/big.bin", strings.Repeat("x", roles.MaxTemplateBytes+1)})), "模板 big.bin 超上限"},
+		{"配方缺扩展名", zipOf(t, append(append([][2]string{}, ok...), [2]string{"recipes/plain", "def run(): pass"})), "不认识的条目"},
+		{"配方嵌一层", zipOf(t, append(append([][2]string{}, ok...), [2]string{"recipes/a/b.star", "x"})), "不认识的条目"},
+		{"配方名带扩展名", zipOf(t, append(append([][2]string{}, ok...), [2]string{"recipes/x.star.star", "x"})), "不要带"},
+		{"配方超限", zipOf(t, append(append([][2]string{}, ok...),
+			[2]string{"recipes/big.star", strings.Repeat("x", roles.MaxRecipeBytes+1)})), "配方 big 超上限"}, // 盘上名带 .star;报错用不带扩展名的配方名,
 		{"frontmatter 名不一致", zipOf(t, append(append([][2]string{}, ok...),
 			[2]string{"skills/skill-a/SKILL.md", "---\nname: other\n---\n正文\n"})), "不一致"},
 	}
@@ -472,6 +503,30 @@ func TestParseSkillEntry(t *testing.T) {
 	for _, bad := range []string{"skills/a/b/SKILL.md", "skills/a/README.md", "skills//SKILL.md", "skill/a/SKILL.md", "skills/a/SKILL.md/x"} {
 		if _, valid := parseSkillEntry(bad); valid {
 			t.Fatalf("%s 不该被接受", bad)
+		}
+	}
+}
+
+// TestParseAssetEntries 包内模板/配方条目形态(与 templateEntry/recipeEntry 成对,严格两段)。
+func TestParseAssetEntries(t *testing.T) {
+	for _, okName := range []string{"汇总表.xlsx", "a..b", "表 1.csv"} {
+		if got, valid := parseTemplateEntry(templateEntry(okName)); !valid || got != okName {
+			t.Fatalf("模板名 %q 应可往返:%q %v", okName, got, valid)
+		}
+	}
+	for _, bad := range []string{"templates/a/b", "templates//x", "templates/", "template/a", "recipes/a"} {
+		if _, valid := parseTemplateEntry(bad); valid {
+			t.Fatalf("%s 不该被当成模板条目", bad)
+		}
+	}
+	for _, okName := range []string{"check", "汇总核对"} {
+		if got, valid := parseRecipeEntry(recipeEntry(okName)); !valid || got != okName {
+			t.Fatalf("配方名 %q 应可往返:%q %v", okName, got, valid)
+		}
+	}
+	for _, bad := range []string{"recipes/a.star.bak", "recipes//x.star", "recipes/.star", "recipes/a/b.star", "templates/a.star"} {
+		if _, valid := parseRecipeEntry(bad); valid {
+			t.Fatalf("%s 不该被当成配方条目", bad)
 		}
 	}
 }

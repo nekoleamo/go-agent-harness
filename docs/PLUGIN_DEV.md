@@ -18,6 +18,12 @@ plugin.Registry(拓扑排序 → StartSubset(enabled) → Disposer 链)
 
 - 插件**只依赖 `sdk/`**(接口与域模型);不 import `core/`、`tui/`、其它插件。
 - 注册即副作用:Start 里做的任何注册,必须由返回的 Disposer 可逆撤销;幂等。
+- **三层边界(2026-12-11)**:L1 `core/` 零 Agent 能力与 UI;L2(本仓库的 `sdk/ internal/ plugins/ web/`
+  及 `tui/`)**不许出现领域词** —— 新增一个工作领域 = 写一个角色包 zip(`role.yaml` + `AGENTS.md` +
+  `skills/` + `templates/` + `recipes/`),不动 Go 代码。硬判据由 `tests/domain_boundary_test.go`
+  扫词表兜着(红了先改代码,除非那本来就该是 L3 数据并放进 `internal/embed/seed/`);完整判据
+  (含准入软判据、词表收录标准、违规示例)见 `docs/ARCHITECTURE_LAYERS.md`(该文按 2026-10-01 的
+  决定不入库,DESIGN 同批)。
 
 ## 2. SDK 契约(sdk/ 包)
 
