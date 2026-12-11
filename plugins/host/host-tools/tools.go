@@ -235,7 +235,7 @@ func (r *reg) ListFor(ctx context.Context) []sdk.ToolDefinition {
 	out := make([]sdk.ToolDefinition, 0, len(r.order))
 	for _, n := range r.order {
 		def := r.tools[n].Definition()
-		if r.filter != nil && !r.filter.visible(def) {
+		if r.skipLocked(n) {
 			continue
 		}
 		if !f(ctx, def) {
@@ -252,16 +252,26 @@ func (r *reg) List() []sdk.ToolDefinition {
 	defer r.mu.RUnlock()
 	out := make([]sdk.ToolDefinition, 0, len(r.order))
 	for _, n := range r.order {
-		def := r.tools[n].Definition()
-		if r.tier[n] == sdk.TierDeferred && !r.activated[n] {
-			continue // 按需工具:未激活时不进 schema(只在一行清单里露名字)
-		}
-		if r.filter != nil && !r.filter.visible(def) {
+		if r.skipLocked(n) {
 			continue
 		}
-		out = append(out, def)
+		out = append(out, r.tools[n].Definition())
 	}
 	return out
+}
+
+// skipLocked 该工具是否**不该进 schema**。List 与 ListFor 必须走同一条判定 ——
+// 2026-12-11 的教训:ListFor 的分支漏了按需档跳过,于是**只要装了会话级可见性过滤器**
+// (角色 tools_exclude 就是),19 个按需工具的 schema 就全量回来了,P1 的分档收益当场消失,
+// 而两条路径各自的用例都是绿的(它们没断言"两个入口同集合")。调用方需持有读锁。
+func (r *reg) skipLocked(name string) bool {
+	if r.tier[name] == sdk.TierDeferred && !r.activated[name] {
+		return true // 按需工具:未激活时不进 schema(只在一行清单里露名字)
+	}
+	if r.filter != nil && !r.filter.visible(r.tools[name].Definition()) {
+		return true
+	}
+	return false
 }
 
 // ListAll 全部已注册工具(不过滤):管理面(注册状态/安装列表)用 ——
