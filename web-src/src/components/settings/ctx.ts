@@ -81,6 +81,9 @@ export interface SettingsCtx {
   deleteRole: any
   deleteSchedule: any
   deleteSkill: any
+  diagBusy: any
+  diagErr: any
+  diagOut: any
   digestLine: any
   discardAgents: any
   discardInstr: any
@@ -334,6 +337,7 @@ export interface SettingsCtx {
   roleSavingN: any
   roleTierNote: any
   roles: any
+  runDiag: any
   saveAgents: any
   saveInstructions: any
   saveMcp: any

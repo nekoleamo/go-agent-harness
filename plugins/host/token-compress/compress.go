@@ -112,22 +112,13 @@ func (e *Engine) Fold(evs []sdk.SessionEvent, watermark int, budget int, summary
 		if minNeed := int(float64(budget) * minFold); need < minNeed {
 			need = minNeed // 单次最小折叠量(折太少不划算)
 		}
-		// 取水位后的原始事件块,累计到 need;块不得越过最后一个用户轮
+		// 取水位后的原始事件块,累计到 need;块不得越过最后一个用户轮。
+		// 优先级(P2-2b):工具结果够 need 时先折工具结果(块尾落在工具结果边界上),
+		// 否则按顺序折(实际就是先折最早的那批,通常是助手长文)。
 		start := w + 1
 		lastUser := lastUserIndex(evs)
-		chars := 0
-		end := start - 1
-		for i := start; i < len(evs) && i < lastUser; i++ {
-			ev := evs[i]
-			if ev.Kind == sdk.EventSummary {
-				continue
-			}
-			chars += approxEv(ev)
-			end = i
-			if chars >= need {
-				break
-			}
-		}
+		end := foldEnd(evs, start, lastUser, need)
+		end = trimToLastToolResult(evs, start, end, need)
 		if end < start {
 			return w // 无可压缩的普通消息
 		}
@@ -300,21 +291,36 @@ func lastUserIndex(evs []sdk.SessionEvent) int {
 //
 // 反向验证:把本函数改回 `clip(merged, budget/2)`,TestMergeSummaryKeepsNewSegment 必须红。
 func mergeSummary(old, seg string, budget int) string {
-	merged := old + seg
 	limit := budget / 2
 	if limit <= 0 {
-		return merged
+		return old + seg
+	}
+	// 锚点槽位(P2-2b):摘要反复截断时,这四类信息必须活下来 —— 它们决定"能不能接着干"。
+	// 做法:把锚点抽成一段**固定前缀**,预算优先给锚点,剩下的才给正文。
+	oldAnchors, oldBody := splitAnchors(old)
+	// 旧正文里可能还散着锚点(第一次合并前它们就在正文里):一并抽出来,免得被截掉。
+	anchors := renderAnchorsLimited(mergeAnchors(mergeAnchors(oldAnchors, anchorsOf(oldBody)), anchorsOf(seg)), limit*2/3)
+	if a := anchorsOf(oldBody); a.Goal != "" || len(a.Files) > 0 || len(a.Fails) > 0 {
+		oldBody = stripAnchorSpans(oldBody)
+	}
+	bodyLimit := limit - len([]rune(anchors))
+	if bodyLimit < 0 {
+		bodyLimit = 0
+	}
+	merged := oldBody + seg
+	if bodyLimit == 0 {
+		return anchors
 	}
 	r := []rune(merged)
-	if len(r) <= limit {
-		return merged
+	if len(r) <= bodyLimit {
+		return anchors + merged
 	}
 	const mark = "[早期内容已省略]"
-	headKeep := limit / 3
-	tailKeep := limit - headKeep - len([]rune(mark))
+	headKeep := bodyLimit / 3
+	tailKeep := bodyLimit - headKeep - len([]rune(mark))
 	if tailKeep < 0 {
 		// 预算太小(极小 budget)⇒ 退化为只留尾部,保证新段一定在。
-		tailKeep = limit
+		tailKeep = bodyLimit
 		headKeep = 0
 	}
 	head := ""
@@ -323,9 +329,9 @@ func mergeSummary(old, seg string, budget int) string {
 	}
 	tail := string(r[len(r)-tailKeep:])
 	if headKeep > 0 {
-		return head + mark + tail
+		return anchors + head + mark + tail
 	}
-	return tail
+	return anchors + tail
 }
 
 // clip 按 rune 截断并加省略号。
@@ -338,4 +344,60 @@ func clip(s string, n int) string {
 		return string(r[:n])
 	}
 	return string(r[:n-1]) + "…"
+}
+
+// —— 折叠优先级(P2-2b):工具结果块先折,再助手长文,用户轮永不动 ——
+//
+// 为什么要有优先级:同一次折叠里,谁先进摘要决定了"模型接下来还记得什么"。工具结果的
+// 信息密度最低(往往是一屏日志,结论在末尾一行)、助手中等、用户轮最高(那是需求本身)。
+// 旧实现按水位顺序取块,于是**用户轮之后紧跟着的一大段助手长文会先于更早的工具结果被折**
+// —— 那恰好反了。
+
+// foldEnd 选本次折叠的结束下标(闭区间);start 为水位+1。
+func foldEnd(evs []sdk.SessionEvent, start, lastUser, need int) int {
+	end := start - 1
+	chars := 0
+	for i := start; i < len(evs) && i < lastUser; i++ {
+		ev := evs[i]
+		if ev.Kind == sdk.EventSummary {
+			continue
+		}
+		chars += approxEv(ev)
+		end = i
+		if chars >= need {
+			break
+		}
+	}
+	return end
+}
+
+// trimToLastToolResult 工具优先的收尾(P2-2b):块尾落在助手长文上、而块内已有工具结果时,
+// 把尾巴收到**最后一个工具结果**(条件是收回后仍够 need 的一半 —— 否则折得太少不划算)。
+//
+// 为什么不"从头就挑工具结果":折叠必须从水位开始**连续**推进,跳着折会让中间那段
+// 既不在摘要里也不在投影里(静默丢历史)。所以优先级只能体现在**块尾收在哪**。
+func trimToLastToolResult(evs []sdk.SessionEvent, start, end, need int) int {
+	if end <= start {
+		return end
+	}
+	lastTool := -1
+	for i := start; i <= end; i++ {
+		if evs[i].Kind == sdk.EventToolResult {
+			lastTool = i
+		}
+	}
+	if lastTool <= start {
+		return end
+	}
+	chars := 0
+	for i := start; i <= lastTool; i++ {
+		if evs[i].Kind == sdk.EventSummary {
+			continue
+		}
+		chars += approxEv(evs[i])
+	}
+	if chars < need/2 {
+		return end
+	}
+	return lastTool
 }

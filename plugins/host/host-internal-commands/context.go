@@ -185,7 +185,15 @@ func (h *Host) cmdContext(args []string) (string, error) {
 		est := estTokens(chars, bytes)
 		totalEst += est
 		fmt.Fprintf(&sb, "会话投影历史: %d 条消息 / %s 字符 ≈ %s token\n", len(msgs), fmtK(chars), fmtK(est))
-		fmt.Fprintf(&sb, "历史事件帧: %d(压缩后进入投影的即上一行)\n", len(sess.Replay()))
+		evs := sess.Replay()
+		fmt.Fprintf(&sb, "历史事件帧: %d(压缩后进入投影的即上一行)\n", len(evs))
+		// 折叠记账(P2-2c):折了几次 / 每次折掉多少 / 摘要总长 / 缓存失配口径。
+		turns := 0
+		var probe sdk.PrefixProbe
+		if h.c.Inject("ctx.prefixProbe", &probe) == nil && probe != nil {
+			turns = probe.PrefixTurns()
+		}
+		sb.WriteString(foldText(evs, turns))
 	} else {
 		sb.WriteString("会话历史: ctx.sessions 未装配\n")
 	}

@@ -42,6 +42,7 @@ import { parseHeaderLines } from "../providerheaders";
 import { settingSections } from "../registry";
 import { SETTINGS_CTX, type SettingsCtx } from "./settings/ctx";
 import SettingsPluginSection from "./settings/SettingsPluginSection.vue";
+import SettingsDiagSection from "./settings/SettingsDiagSection.vue";
 import SettingsMcpSection from "./settings/SettingsMcpSection.vue";
 import SettingsScheduleSection from "./settings/SettingsScheduleSection.vue";
 import SettingsRoleSection from "./settings/SettingsRoleSection.vue";
@@ -687,6 +688,25 @@ const presets = PROVIDER_PRESETS;
 // 面板此前是一条长滚动列:43 个插件条目把「关于 gah / 检查更新」顶到必须长滚的位置。
 // 现在段与导航共用一份键(段上写 data-sec),跳转与高亮都从 DOM 反查 —— 少一份可能失配的映射表。
 const bodyEl = ref<HTMLElement | null>(null);
+// —— 诊断段(P2-2c):/context all 与 /cache 的原文 ——
+// 状态放父层(与其它分区同一纪律:分区组件不自带 state,两份真相必然漂)。
+const diagBusy = ref<"" | "context" | "cache">("");
+const diagErr = ref("");
+const diagOut = ref<{ context: string; cache: string }>({ context: "", cache: "" });
+async function runDiag(which: "context" | "cache"): Promise<void> {
+  diagBusy.value = which;
+  diagErr.value = "";
+  try {
+    const res = await api.commandRun(which, which === "context" ? ["all"] : []);
+    diagOut.value = { ...diagOut.value, [which]: res.output ?? "" };
+    if (res.error) diagErr.value = res.error;
+  } catch (e) {
+    diagErr.value = (e as Error).message;
+  } finally {
+    diagBusy.value = "";
+  }
+}
+
 const activeSec = ref("model");
 // navItems 导航项(顺序 = 段在 DOM 里的顺序;条件渲染的段跟着一起隐藏)
 const navItems = computed(() => {
@@ -706,6 +726,8 @@ const navItems = computed(() => {
   items.push(
     { key: "mcp", label: "MCP server" },
     { key: "plugin", label: "插件" },
+    // 诊断(P2-2c):/context all 与 /cache 的原文 —— 上下文相关改动的验收就靠并排比对
+    { key: "diag", label: "诊断" },
   );
   if (isDesktop) items.push({ key: "about", label: "关于 gah" });
   for (const s of panelSections)
@@ -3392,6 +3414,9 @@ provide(SETTINGS_CTX, {
   deleteRole,
   deleteSchedule,
   deleteSkill,
+  diagBusy,
+  diagErr,
+  diagOut,
   digestLine,
   discardAgents,
   discardInstr,
@@ -3645,6 +3670,7 @@ provide(SETTINGS_CTX, {
   roleSavingN,
   roleTierNote,
   roles,
+  runDiag,
   saveAgents,
   saveInstructions,
   saveMcp,
@@ -3830,6 +3856,9 @@ provide(SETTINGS_CTX, {
 
             <!-- 插件与指令 -->
             <SettingsPluginSection />
+
+            <!-- 诊断(只读:/context all 与 /cache 原文) -->
+            <SettingsDiagSection />
 
             <!-- 桌面壳专属:升级入口(浏览器直连时整段隐藏)。此前升级只在托盘菜单里,
              菜单弹不出来就等于没有入口,故补到界面上。 -->
