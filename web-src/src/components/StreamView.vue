@@ -2,7 +2,7 @@
 // 会话流渲染(槽位 stream):消息/工具行(折叠展开)/meta 行。
 // 渲染层禁止 v-html(文本一律插值转义);代码块内等宽字体展示。
 // 视觉:用户气泡轻盈化(浅蓝底 + 主色文字),工具调用为弱化胶囊,meta/pending 极淡。
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 import type { Msg, ToolRow } from '../sse'
 import { cleanAnswer, cleanThink } from '../sse'
 import type { MetaLine, PendingView } from '../registry'
@@ -10,6 +10,7 @@ import { toolRendererFor, type ToolRendererReg } from '../registry'
 import { rowsOf, type Row } from '../streamrows'
 import DocText from './doc/DocText.vue'
 import { previewablePathOf, requestDoc } from '../docstore'
+import { api } from '../api'
 
 const props = defineProps<{
   frames: Msg[]
@@ -28,6 +29,59 @@ const rows = computed<Row[]>(() => rowsOf(props.frames, props.metas ?? []))
 
 function toggle(seq: number): void {
   expanded.value = { ...expanded.value, [seq]: !expanded.value[seq] }
+}
+
+// —— 取回原文(P2-2a) ——
+//
+// 被宿主瘦身的工具结果,原文落进了数据根的缓存;这里给一个人能用的入口:
+// 调**同一个工具**(tool_result_page)分段取回,与模型看到的是同一份缓存。
+// 为什么不另开 REST 旁路:两套取回逻辑迟早漂移(一套按 rune、一套按字节就可能拼不回原样)。
+interface OffloadPage {
+  text: string
+  next: number
+  more: boolean
+  total: number
+  busy: boolean
+  err: string
+}
+const offload = reactive<Record<number, OffloadPage>>({})
+
+async function fetchOffloadPage(seq: number, id: string, offset: number, append: boolean): Promise<void> {
+  const cur = offload[seq] ?? { text: '', next: 0, more: false, total: 0, busy: false, err: '' }
+  offload[seq] = { ...cur, busy: true, err: '' }
+  try {
+    const res = await api.toolCall('tool_result_page', { offload_id: id, offset, limit: 4000 })
+    if (res.error) {
+      offload[seq] = { ...offload[seq], busy: false, err: res.error }
+      return
+    }
+    const page = JSON.parse(res.content) as {
+      content?: string
+      error?: string
+      next_offset?: number
+      more?: boolean
+      total?: number
+    }
+    if (page.error) {
+      offload[seq] = { ...offload[seq], busy: false, err: page.error }
+      return
+    }
+    const text = page.content ?? ''
+    offload[seq] = {
+      text: append ? offload[seq].text + text : text,
+      next: page.next_offset ?? 0,
+      more: !!page.more,
+      total: page.total ?? 0,
+      busy: false,
+      err: '',
+    }
+  } catch (e) {
+    offload[seq] = { ...offload[seq], busy: false, err: (e as Error).message }
+  }
+}
+
+function closeOffload(seq: number): void {
+  delete offload[seq]
 }
 
 // 工具结果渲染器(第一百六十五批):插件按**工具名**接管结果区。
@@ -208,6 +262,36 @@ function attUrl(rel: string): string {
             >
               {{ expanded[r.m.seq] ? '收起 ▲' : '展开 ▼' }}
             </button>
+            <!-- 取回原文(P2-2a):结果被宿主瘦身时,原文在数据根缓存里,这里分段取回。
+                 与模型调的是同一个工具(tool_result_page),所以两边看到的内容逐字节一致。 -->
+            <button
+              v-if="r.m.offloadId && !offload[r.m.seq]"
+              class="fold"
+              data-tip="结果被省略,原文已缓存;分段取回(与界面上看到的一致)"
+              @click="fetchOffloadPage(r.m.seq, r.m.offloadId!, 0, false)"
+            >
+              取回原文
+            </button>
+            <div v-if="offload[r.m.seq]" class="result offline">
+              <pre>{{ offload[r.m.seq].text }}<span v-if="offload[r.m.seq].busy">…</span></pre>
+              <p v-if="offload[r.m.seq].err" class="offload-err">{{ offload[r.m.seq].err }}</p>
+              <div class="offload-actions">
+                <span class="dim">
+                  已取 {{ offload[r.m.seq].text.length }} / {{ offload[r.m.seq].total }} 字符
+                </span>
+                <button
+                  v-if="offload[r.m.seq].more"
+                  class="fold"
+                  :disabled="offload[r.m.seq].busy"
+                  @click="fetchOffloadPage(r.m.seq, r.m.offloadId!, offload[r.m.seq].next, true)"
+                >
+                  下一页 ▼
+                </button>
+                <button class="fold" data-tip="收起取回的原文" @click="closeOffload(r.m.seq)">
+                  收起
+                </button>
+              </div>
+            </div>
           </template>
         </div>
         <div v-else-if="r.m.kind === 'meta'" class="meta mono">{{ r.m.text }}</div>
@@ -430,6 +514,25 @@ function attUrl(rel: string): string {
 }
 .fold:hover {
   text-decoration: underline;
+}
+/* 取回原文(P2-2a):取回的段落自成一块,与折叠态的摘要区分开 —— 它是**原文**,
+   不是又一次摘要。等宽、可滚动、带"已取 N/M 字符"的进度。 */
+.result.offline {
+  margin-top: 4px;
+  border-left: 2px solid var(--accent);
+  background: var(--surface);
+  max-height: 320px;
+  overflow: auto;
+}
+.offload-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.offload-err {
+  margin: 4px 0 0;
+  color: var(--danger);
+  font-size: 12px;
 }
 .t-prev {
   background: none;

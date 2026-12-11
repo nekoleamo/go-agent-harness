@@ -372,6 +372,15 @@ export const api = {
   tools(all = false): Promise<ToolDef[]> {
     return req('/api/tools' + (all ? '?all=1' : ''))
   },
+  // toolCall 直接调一个工具(POST /api/tools/{名};body 即工具参数)。
+  // 用途:界面上的「取回原文」走的是**模型同一个工具**(tool_result_page),不另开 REST 旁路。
+  toolCall(name: string, args: Record<string, unknown>): Promise<{ content: string; error: string }> {
+    return req('/api/tools/' + encodeURIComponent(name), {
+      method: 'POST',
+      headers: json,
+      body: JSON.stringify(args),
+    })
+  },
   // roleGet 详情(含 AGENTS.md 正文;列表接口不带正文,避免面板轮询拖大响应)
   roleGet(id: string): Promise<RoleSpec> {
     return req('/api/roles/' + encodeURIComponent(id))

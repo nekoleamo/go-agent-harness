@@ -197,6 +197,9 @@ export interface ToolResult {
   // Data 才是工具真正输出。界面「展开全文」读它 —— 否则展开也只是瘦身版。
   // 空 = 未分流(原文就在 Content 里)。
   Data?: string
+  // OffloadID 原文的磁盘缓存 id(P2-2a;空 = 没落盘)。界面据此给「取回原文」入口,
+  // 调 tool_result_page 分段取 —— 与模型走同一条缓存,不各存一份原文。
+  OffloadID?: string
 }
 // ToolProgress 工具执行中的增量输出(2026-10-20 C1;载荷 sdk.ToolProgressEvent)。
 //

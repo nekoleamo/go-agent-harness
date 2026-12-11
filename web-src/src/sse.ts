@@ -12,6 +12,7 @@ export interface ToolRow {
   summary?: string // 宿主算好的一行人话摘要(2026-10-20 B1;缺失 = 旧日志/未知工具)
   live?: string // 工具执行中的实时输出(2026-10-20 C1;瞬时,工具结束后不再更新)
   startedAt?: number // 工具调用的开始时刻(ms epoch;2026-10-20 C2a:运行中实时耗时)
+  offloadId?: string // 原文缓存 id(P2-2a;空 = 没落盘):行尾「取回原文」用它调 tool_result_page
 }
 
 export interface Msg {
@@ -26,6 +27,7 @@ export interface Msg {
   tools?: ToolRow[] // assistant 携带的工具调用(落定时的快照)
   atts?: AttachmentInfo[] // user:附件(图片预览/文件引用)
   think?: string // assistant:本轮的思维/推理过程(与最终答复分开渲染)
+  offloadId?: string // tool:原文缓存 id(有它才给「取回原文」入口)
   seq: number // 会话事件 Seq(重放/渲染定位)
   ts: string
   err?: boolean
@@ -219,6 +221,7 @@ export function consume(m: StreamModel, ev: SessionEvent): void {
         // 直接截断 JSON 显示等于给用户看开销而不是结论
         // (file_read 会显示成 `{"content":"package main…`)。
         row.summary = tr.Summary
+        row.offloadId = tr.OffloadID
         row.result = tr.Summary || text
         // 展开全文读**原文**(2026-10-23 分流):Content 是被宿主瘦身过的模型视图,
         // 拿它当"全文"会让「展开」展开出一份同样残缺的东西 —— 那是最坏的一种假全。
@@ -232,6 +235,7 @@ export function consume(m: StreamModel, ev: SessionEvent): void {
         text: `${mark} ${row.name} ${row.args}`.trim(),
         summary: row.summary,
         full: row.full,
+        offloadId: row.offloadId,
         seq: ev.Seq,
         ts: ev.TS,
         err: row.status === 'err',

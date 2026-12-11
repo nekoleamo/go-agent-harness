@@ -699,7 +699,7 @@ func (l *Loop) step(ctx context.Context, t *turn, sess sdk.SessionLog) error {
 			return fmt.Errorf("session log: %w", err)
 		}
 	}
-	type toolOutcome struct{ content, errText, data string }
+	type toolOutcome struct{ content, errText, data, offloadID string }
 	outcomes := make([]toolOutcome, len(calls))
 	runOne := func(i int) {
 		defer func() { // 并行分支:单工具 panic 不得带走整个进程(转为结构化错误回传模型)
@@ -727,7 +727,7 @@ func (l *Loop) step(ctx context.Context, t *turn, sess sdk.SessionLog) error {
 		case err != nil:
 			outcomes[i] = toolOutcome{errText: err.Error()}
 		case res != nil:
-			outcomes[i] = toolOutcome{content: res.Content, errText: res.Error, data: res.Data}
+			outcomes[i] = toolOutcome{content: res.Content, errText: res.Error, data: res.Data, offloadID: res.OffloadID}
 		}
 	}
 	switch {
@@ -764,7 +764,8 @@ func (l *Loop) step(ctx context.Context, t *turn, sess sdk.SessionLog) error {
 		sum := toolsummary.Summarize(call.Name, sumSrc, outcomes[i].errText)
 		if aerr := l.appendEvents(sess, sdk.SessionEvent{Kind: sdk.EventToolResult,
 			Payload: sdk.ToolResultEvent{CallID: call.ID, Name: call.Name, Content: outcomes[i].content,
-				Error: outcomes[i].errText, Data: outcomes[i].data, Summary: sum.Text, SummaryErr: sum.Err}}); aerr != nil {
+				Error: outcomes[i].errText, Data: outcomes[i].data, Summary: sum.Text, SummaryErr: sum.Err,
+				OffloadID: outcomes[i].offloadID}}); aerr != nil {
 			return fmt.Errorf("session log: %w", aerr)
 		}
 	}

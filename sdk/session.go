@@ -334,6 +334,11 @@ type ToolResultEvent struct {
 	// 向后兼容,不迁移历史数据)。纪律见 sdk.ToolResult.Data 的三条铁律 ——
 	// **它永不进模型投影**。
 	Data string `json:"Data,omitempty"`
+
+	// OffloadID 原文的磁盘缓存 id(P2-2a;空 = 这份结果没落盘)。
+	// 为什么它要进事件:模型侧靠它调 tool_result_page 取回,界面靠它给「取回原文」入口
+	// —— 两条路读同一份缓存,不各存一份原文。
+	OffloadID string `json:"OffloadID,omitempty"`
 }
 
 // SessionLog 服务(ctx.sessions):追加事件 + 投影模型历史。

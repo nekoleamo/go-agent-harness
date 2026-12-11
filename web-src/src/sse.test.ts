@@ -296,3 +296,19 @@ test('滚动摘要 · 新形态结构体载荷', () => {
   consume(m3, ev('session/summary', { until: 1 }, 1))
   assert.equal(m3.msgs.length, 0)
 })
+
+test('工具结果带 OffloadID ⇒ 行与消息都带上(「取回原文」入口靠它)', () => {
+  const m = newModel()
+  const id = 'a'.repeat(64)
+  consume(m, ev('tool/call', { ID: 't9', Name: 'shell', Arguments: '{}' }, 1))
+  consume(m, ev('assistant/message', { Content: '', ToolCalls: [{ ID: 't9', Name: 'shell', Arguments: '{}' }] }, 2))
+  consume(m, ev('tool/result', { CallID: 't9', Name: 'shell', Content: '头…[省略 100]…尾', OffloadID: id }, 3))
+  const row = m.msgs.at(-1)!
+  assert.equal(row.offloadId, id)
+  // 快照同步:展开的 assistant 工具行也带(否则聊到一半切视图按钮会消失)
+  const as = m.msgs.at(-2)!
+  assert.equal(as.tools?.[0].offloadId, id)
+  // 没落盘的结果不带该字段(不出现假入口)
+  consume(m, ev('tool/result', { CallID: 't10', Name: 'shell', Content: 'ok' }, 4))
+  assert.equal(m.msgs.at(-1)?.offloadId, undefined)
+})
