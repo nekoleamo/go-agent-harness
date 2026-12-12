@@ -13,6 +13,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -269,6 +271,90 @@ func TestOffloadConfigCaps(t *testing.T) {
 		"limit": minLimit, "cache_retain_days": "7d",
 	}}); err == nil {
 		t.Fatal("cache_retain_days 类型错应报错")
+	}
+}
+
+// TestResultPageToolExempt 取回工具自己的结果不再被分流。
+// 自引用的代价是双向的:页本身被截断(模型永远拼不齐原文)+ 每次取回多写一份缓存。
+//
+// 反向验证:去掉 hook 里的 `name == resultPageToolName` 豁免 ⇒ 本用例红。
+func TestResultPageToolExempt(t *testing.T) {
+	c := newCtx(t)
+	if _, err := (&Plugin{}).Start(c, &sdk.Manifest{Data: map[string]any{"limit": minLimit}}); err != nil {
+		t.Fatal(err)
+	}
+	big := strings.Repeat("z", minLimit*2)
+	res := emit(t, c, resultPageToolName, big)
+	if res.Data != "" || res.Content != big {
+		t.Fatalf("取回工具的结果不该被二次分流(Data %d 字节、内容被改=%v)", len(res.Data), res.Content != big)
+	}
+}
+
+// TestResultPageLimitDerivedFromBudget 单页上限跟分流预算走(= 预算 3/4),不取满预算。
+// 取满时一页外面的 JSON 封装({content,offset,more,next_offset} + 换行转义)就超过预算,
+// 于是又被判超预算、再次落盘并换掉 offload_id —— 模型拿到的“一页”永远缺尾巴。
+func TestResultPageLimitDerivedFromBudget(t *testing.T) {
+	c := newCtxWithTools(t)
+	if _, err := (&Plugin{}).Start(c, &sdk.Manifest{Data: map[string]any{"limit": minLimit}}); err != nil {
+		t.Fatal(err)
+	}
+	var tools sdk.ToolRegistry
+	if err := c.Inject("ctx.tools", &tools); err != nil {
+		t.Fatal(err)
+	}
+	// 用 ASCII:字符数 == 字节数,断言不必换算
+	orig := strings.Repeat("a", minLimit*4)
+	res := emit(t, c, "shell", orig)
+	if res.OffloadID == "" {
+		t.Fatal("大结果应落盘可取回")
+	}
+	out, err := tools.Execute(t.Context(), resultPageToolName,
+		`{"offload_id":"`+res.OffloadID+`","limit":100000}`)
+	if err != nil || out.Error != "" {
+		t.Fatalf("取回失败:%v %+v", err, out)
+	}
+	want := pageSize(minLimit)
+	if want >= minLimit {
+		t.Fatalf("单页上限 %d 必须明显小于分流预算 %d", want, minLimit)
+	}
+	var page struct {
+		Content string `json:"content"`
+	}
+	if err := json.Unmarshal([]byte(out.Content), &page); err != nil {
+		t.Fatalf("回执不是 JSON:%v", err)
+	}
+	if len(page.Content) != want {
+		t.Fatalf("超上限请求应clamp到 %d 字符,got %d", want, len(page.Content))
+	}
+	if len(out.Content) > minLimit {
+		t.Fatalf("一页连同 JSON 封装 %d 字符,仍超预算 %d(模型拿到的页会被二次分流)", len(out.Content), minLimit)
+	}
+}
+
+// TestSaveFailureNotSilent 写入失败(不是"太大"那种显式情况)必须如实写进内容 + 留日志。
+// 注入法:把 $GAH_HOME/cache 占成普通文件 ⇒ 建目录报 ENOTDIR。
+//
+// 反向验证:去掉 switch 的 default 分支(只留 ErrTooLarge)⇒ 内容里既无 cache_note 也无日志。
+func TestSaveFailureNotSilent(t *testing.T) {
+	t.Setenv("GAH_HOME", t.TempDir())
+	var buf strings.Builder
+	logger := slog.New(slog.NewTextHandler(&buf, nil))
+	c := ctx.New(logger, event.New(logger))
+	if err := os.WriteFile(filepath.Join(sdk.Home(), "cache"), []byte("占位"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&Plugin{}).Start(c, &sdk.Manifest{Data: map[string]any{"limit": minLimit}}); err != nil {
+		t.Fatal(err)
+	}
+	res := emit(t, c, "shell", strings.Repeat("q", minLimit*2))
+	if res.OffloadID != "" {
+		t.Fatal("写盘失败不该宣布可取回")
+	}
+	if !strings.Contains(res.Content, "cache_note") || !strings.Contains(res.Content, "缓存写入失败") {
+		t.Fatalf("写盘失败要如实说明(不静默):%s", res.Content)
+	}
+	if !strings.Contains(buf.String(), "原文落盘失败") {
+		t.Fatalf("写盘失败要留 warn 日志:%s", buf.String())
 	}
 }
 

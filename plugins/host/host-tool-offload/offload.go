@@ -71,11 +71,13 @@ func (p *Plugin) Start(c sdk.Ctx, m *sdk.Manifest) (sdk.Disposer, error) {
 		return func() {}, nil
 	}
 	store := cfg.store()
+	lg := c.Logger()
+	page := &resultPageTool{store: store, pageLimit: pageSize(cfg.limit)}
 	// 取回入口(P2-2a):原文落了盘才谈得上"取回"。
 	var tools sdk.ToolRegistry
 	regDisposer := sdk.Disposer(func() {})
 	if err := c.Inject("ctx.tools", &tools); err == nil {
-		regDisposer = tools.Register(&resultPageTool{store: store})
+		regDisposer = tools.Register(page)
 	}
 	subDisposer := c.Subscribe("tools/post-execute", func(ctx context.Context, ev *sdk.Event) error {
 		res, ok := ev.Payload.(*sdk.ToolResult)
@@ -85,7 +87,9 @@ func (p *Plugin) Start(c sdk.Ctx, m *sdk.Manifest) (sdk.Disposer, error) {
 		if res.Data != "" {
 			return nil // 工具自己已经分好流:尊重它的(它更懂自己的数据)
 		}
-		if cfg.skip[sdk.ToolNameFrom(ctx)] {
+		// 取回工具自己必须豁免:它的结果就是"一页",再分流等于自引用 ——
+		// 页被截断(模型永远拼不齐原文),每次取回还多写一份缓存(越取越多)。
+		if name := sdk.ToolNameFrom(ctx); name == resultPageToolName || cfg.skip[name] {
 			return nil
 		}
 		orig := res.Content
@@ -104,6 +108,12 @@ func (p *Plugin) Start(c sdk.Ctx, m *sdk.Manifest) (sdk.Disposer, error) {
 			res.Content = withOffloadNote(orig, r.Visible, id, cfg.limit)
 		case errors.Is(err, tooloffload.ErrTooLarge):
 			res.Content = tooloffload.MarkUncached(r.Visible, "原文太大,未缓存(请用更窄的取用范围重读)")
+		default:
+			// 真实写盘错误(ENOSPC / EACCES / 目录被占成文件…):**不静默** ——
+			// 内容里如实写"没缓存",日志留一条 warn。否则界面与模型都分不清
+			// "没超预算"与"缓存坏了",而调用方只看 err==nil 就会宣布可以取回。
+			res.Content = tooloffload.MarkUncached(r.Visible, "缓存写入失败,未落盘(请用更窄的取用范围重读)")
+			lg.Warn("tool-offload: 原文落盘失败(本次不可取回)", "err", err, "tool", sdk.ToolNameFrom(ctx))
 		}
 		return nil
 	})
@@ -119,12 +129,19 @@ func (c config) store() tooloffload.Store {
 	return s
 }
 
+// resultPageToolName 取回工具名(**单一事实源**:注册、hook 豁免、测试都用它)。
+const resultPageToolName = "tool_result_page"
+
 // resultPageTool 按 offload_id 分段取回原文(只读;不重跑工具 —— 重跑可能拿到不同的内容)。
-type resultPageTool struct{ store tooloffload.Store }
+type resultPageTool struct {
+	store tooloffload.Store
+	// pageLimit 单页上限(由分流预算派生,见 pageSize)。
+	pageLimit int
+}
 
 func (t *resultPageTool) Definition() sdk.ToolDefinition {
 	return sdk.ToolDefinition{
-		Name: "tool_result_page",
+		Name: resultPageToolName,
 		Description: "按 offload_id 分段取回被省略的工具结果原文(与界面上看到的逐字节一致)。" +
 			"offload_id 在被瘦身的结果里(_offloaded.offload_id 或末尾一行)。offset/limit 以字符计,默认 4000。",
 		InputSchema: map[string]any{
@@ -133,7 +150,7 @@ func (t *resultPageTool) Definition() sdk.ToolDefinition {
 			"properties": map[string]any{
 				"offload_id": map[string]any{"type": "string", "description": "64 位十六进制 id(见结果里的 offload_id)"},
 				"offset":     map[string]any{"type": "integer", "description": "起始字符下标(默认 0)"},
-				"limit":      map[string]any{"type": "integer", "description": "本页字符数(默认 4000;上限 20000)"},
+				"limit":      map[string]any{"type": "integer", "description": fmt.Sprintf("本页字符数(默认 4000;上限 %d)", t.pageLimit)},
 			},
 		},
 		PathParamsDeclared: true, // offload_id 是缓存标识,不是文件路径
@@ -143,8 +160,18 @@ func (t *resultPageTool) Definition() sdk.ToolDefinition {
 	}
 }
 
-// maxPageLimit 单页上限(字符)。取 20000 = 分流预算本身:再大就等于把原文一次灌回上下文。
-const maxPageLimit = 20000
+// pageSize 单页上限 = 分流预算的 3/4。
+//
+// 为什么不取满预算:一页原样返回时外面还套着 JSON({content, offset, more, next_offset}),
+// 换行还要转义 —— 取满预算实测普遍 > limit,于是又被判超预算、再次落盘并换掉 offload_id,
+// 模型拿到的"一页"永远缺尾巴(2026-12-12 审查实测)。留 1/4 给封装与转义。
+func pageSize(limit int) int {
+	n := limit * 3 / 4
+	if n < 1000 {
+		n = 1000 // 生产上 limit >= minLimit(4000);这条只防御零值构造
+	}
+	return n
+}
 
 func (t *resultPageTool) Execute(_ context.Context, args string) (any, error) {
 	var a struct {
@@ -158,8 +185,8 @@ func (t *resultPageTool) Execute(_ context.Context, args string) (any, error) {
 	if strings.TrimSpace(a.ID) == "" {
 		return nil, fmt.Errorf("tool_result_page: 缺 offload_id(在被瘦身的结果里找 _offloaded.offload_id)")
 	}
-	if a.Limit > maxPageLimit {
-		a.Limit = maxPageLimit
+	if a.Limit > t.pageLimit {
+		a.Limit = t.pageLimit
 	}
 	page, err := t.store.Page(a.ID, a.Offset, a.Limit)
 	if err != nil {
