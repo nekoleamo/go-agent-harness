@@ -15,7 +15,12 @@ import (
 // TestSlimNoTrgm 内嵌库打开后就没有 events_trgm(索引裁剪生效)。
 func TestSlimNoTrgm(t *testing.T) {
 	st := tStore(t)
-	if mnemoapi.HasTrgm(st.db) {
+	// 探表错误不许被当成"没有 trgm"(mnemo v0.5.11 起 HasTrgm 显式返回错误)
+	hasTrgm, err := mnemoapi.HasTrgm(st.db)
+	if err != nil {
+		t.Fatalf("探 events_trgm 失败: %v", err)
+	}
+	if hasTrgm {
 		t.Fatal("内嵌库不该有 events_trgm(索引裁剪没生效)")
 	}
 }

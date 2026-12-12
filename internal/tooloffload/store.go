@@ -109,9 +109,13 @@ func (s Store) Save(content string) (string, error) {
 	}
 	dst := filepath.Join(dir, id+suffix)
 	if fi, err := os.Stat(dst); err == nil && fi.Size() == int64(len(content)) {
-		s.purgeLocked() // 命中:刷新保留期,顺带清理
+		// 先刷新 mtime 再清理:purgeLocked 按 mtime 判超期,顺序颠倒会先把自己删掉,
+		// 随后 Chtimes 静默失败,而 Save 仍返回 id —— 调用方据此告诉模型可以取回,实际已不在。
 		now := s.now()
-		_ = os.Chtimes(dst, now, now)
+		if err := os.Chtimes(dst, now, now); err != nil {
+			return "", fmt.Errorf("刷新缓存 mtime 失败: %w", err)
+		}
+		s.purgeLocked() // 清理超期文件(本条目刚刷新过,不会被删)
 		return id, nil
 	}
 	tmp, err := os.CreateTemp(dir, ".offload-*.tmp")

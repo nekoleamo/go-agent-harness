@@ -119,6 +119,36 @@ func TestPurgeExpired(t *testing.T) {
 	}
 }
 
+// TestSaveHitRefreshesBeforePurge 命中一条**已超期**的缓存时要先刷新 mtime 再清理,
+// 否则 purgeLocked 会先删掉它、Chtimes 静默失败,而 Save 照样返回 id。
+// 回归现场(2026-12-12 审查):把 mtime 拨到保留期之外再存同一内容,
+// Save 返回 err=nil,但文件已不在,Load 报「取不到缓存原文」。
+func TestSaveHitRefreshesBeforePurge(t *testing.T) {
+	s := newStore(t)
+	text := "同一份内容,只靠 mtime 区分新旧"
+	id, err := s.Save(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 内容寻址:改不了内容,只能把 mtime 拨回保留期之外,模拟"很久以前存过"
+	p := filepath.Join(s.dir(), id+".txt")
+	stale := time.Now().Add(-30 * 24 * time.Hour)
+	if err := os.Chtimes(p, stale, stale); err != nil {
+		t.Fatal(err)
+	}
+	id2, err := s.Save(text)
+	if err != nil || id2 != id {
+		t.Fatalf("命中已超期条目应成功返回同一 id:%q (%v)", id2, err)
+	}
+	if back, err := s.Load(id); err != nil || back != text {
+		t.Fatalf("命中后条目必须仍可取回:%v", err)
+	}
+	// 刚刷新过的条目不该被紧接着的清理带走
+	if n, err := s.Purge(); err != nil || n != 0 {
+		t.Fatalf("刚刷新的条目不该被清理,got %d (%v)", n, err)
+	}
+}
+
 // TestLoadRejectsBadID id 会进 filepath.Join:非十六进制形态一律拒绝(路径穿越)。
 func TestLoadRejectsBadID(t *testing.T) {
 	s := newStore(t)
