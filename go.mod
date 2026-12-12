@@ -12,7 +12,7 @@ require (
 	github.com/klauspost/compress v1.20.5
 	github.com/mattn/go-runewidth v0.0.31
 	github.com/nekoleamo/go-agent-harness/sdk v0.0.0
-	github.com/nekoleamo/mnemo v0.5.10
+	github.com/nekoleamo/mnemo v0.5.11
 	github.com/tetratelabs/wazero v1.12.0
 	github.com/yuin/goldmark v1.8.7
 	go.starlark.net v0.0.0-20261021141710-4f4267fb140d
@@ -50,5 +50,6 @@ require (
 replace github.com/nekoleamo/go-agent-harness/sdk => ./sdk
 
 // mnemo:内嵌记忆引擎(只经它的 mnemoapi 门面;不要从 gah 里直接 import internal/*)。
-// 用本地 replace 指到兄弟仓库 —— 发布前若要固化,改回 tag + go.sum 即可。
-replace github.com/nekoleamo/mnemo => ../mnemo
+// 依赖是 **tag + go.sum**(2026-12-13 钉住):本地 replace 到 ../mnemo 会让 CI/发布机解析不到
+// 兄弟仓库(go.sum 里一条记录都没有),于是“本地绿”验的既不是发布态也不是声明态。
+// 跨仓开发不靠改这里:用仓库外的 dev workspace 文件,见 scripts/dev-workspace.sh。
