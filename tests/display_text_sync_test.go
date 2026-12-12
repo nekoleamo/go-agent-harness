@@ -72,7 +72,8 @@ func extractFuncBody(t *testing.T, src, funcName string) string {
 func TestDisplayTextHelpersIdenticalAcrossTUIAndHost(t *testing.T) {
 	root := ".."
 	tuiSrc := readRepoFile(t, filepath.Join(root, "tui", "app.go"))
-	hostSrc := readRepoFile(t, filepath.Join(root, "plugins", "host", "host-internal-commands", "commands.go"))
+	// 宿主侧可能已按命令族拆文件(P5 拆包):扫整包非测试源码,不绑单个文件名
+	hostSrc := readRepoDir(t, filepath.Join(root, "plugins", "host", "host-internal-commands"))
 
 	// 文案里出现的中文标点/长句必须真的被提取到(防改名后本测试退化成空断言)
 	if len(syncedHelpers) == 0 {
@@ -85,7 +86,7 @@ func TestDisplayTextHelpersIdenticalAcrossTUIAndHost(t *testing.T) {
 			t.Fatalf("%s 未能在两端同时找到(tui=%q host=%q):改名/删除时必须同步更新本护栏", name, a, b)
 		}
 		if a != b {
-			t.Fatalf("档位回显文案在 TUI 与宿主命令两侧已漂移(用户会看到互相矛盾的有效档):\n--- tui/app.go\n%s\n--- host-internal-commands/commands.go\n%s", a, b)
+			t.Fatalf("档位回显文案在 TUI 与宿主命令两侧已漂移(用户会看到互相矛盾的有效档):\n--- tui/app.go\n%s\n--- host-internal-commands\n%s", a, b)
 		}
 	}
 
@@ -104,12 +105,12 @@ func TestDisplayTextHelpersIdenticalAcrossTUIAndHost(t *testing.T) {
 // TestCommandTextNoEmDash 用户可见文案禁用 em-dash(AGENTS.md UI 规范/taste 纪律)。
 func TestCommandTextNoEmDash(t *testing.T) {
 	pats := []string{"—", "–"}
-	files := []string{
-		filepath.Join("..", "tui", "app.go"),
-		filepath.Join("..", "plugins", "host", "host-internal-commands", "commands.go"),
+	sources := []struct{ label, src string }{
+		{"tui/app.go", readRepoFile(t, filepath.Join("..", "tui", "app.go"))},
+		{"host-internal-commands", readRepoDir(t, filepath.Join("..", "plugins", "host", "host-internal-commands"))},
 	}
-	for _, f := range files {
-		src := readRepoFile(t, f)
+	for _, s := range sources {
+		f, src := s.label, s.src
 		// 只看新增的档位文案 helper 区段,避免历史文案干扰
 		for _, name := range syncedHelpers {
 			body := extractFuncBody(t, src, name)
@@ -120,6 +121,25 @@ func TestCommandTextNoEmDash(t *testing.T) {
 			}
 		}
 	}
+}
+
+// readRepoDir 拼起目录下全部非测试 .go 源码(按文件名排序,提取仍是按函数名找)。
+func readRepoDir(t *testing.T, dir string) string {
+	t.Helper()
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("读取目录 %s 失败: %v", dir, err)
+	}
+	var b strings.Builder
+	for _, e := range ents {
+		n := e.Name()
+		if e.IsDir() || !strings.HasSuffix(n, ".go") || strings.HasSuffix(n, "_test.go") {
+			continue
+		}
+		b.WriteString(readRepoFile(t, filepath.Join(dir, n)))
+		b.WriteString("\n")
+	}
+	return b.String()
 }
 
 func readRepoFile(t *testing.T, rel string) string {
