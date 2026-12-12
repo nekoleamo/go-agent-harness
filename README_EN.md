@@ -193,7 +193,7 @@ index (results are no longer truncated by a scan budget: `truncated` is always f
 | Tool | Notes |
 |---|---|
 | `shell` | run commands (sandbox and approval apply, write targets adjudicated, credential env stripped, environment jail; `data.pty` drives interactive processes) |
-| `file_read` / `file_write` / `file_append` / `file_edit` | read and edit; `file_read` pages via `offset` / `limit` and reports truncation honestly |
+| `file_read` / `file_write` / `file_append` / `file_edit` | read and edit; `file_read` pages via `offset` / `limit` and reports truncation honestly; `file_edit` requires `old` to be **unique** (0 or multiple matches is an error with a longer-snippet hint) |
 | `file_list` / `file_glob` / `file_grep` | list / glob / content search |
 | `file_mkdir` / `file_move` / `file_copy` / `file_rename` | never overwrite by default; temp file plus rename for atomic writes, copies across devices |
 | `file_delete` / `file_trash_list` / `file_restore` | trash by default (`$GAH_HOME/trash/`); `permanent: true` really deletes |

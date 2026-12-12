@@ -69,8 +69,9 @@ func fileSchema(kind string) map[string]any {
 	default:
 		return map[string]any{"type": "object", "required": []any{"path", "old", "new"},
 			"properties": map[string]any{
-				"path": map[string]any{"type": "string"}, "old": map[string]any{"type": "string"},
-				"new": map[string]any{"type": "string"}}}
+				"path": map[string]any{"type": "string"},
+				"old":  map[string]any{"type": "string", "description": "要被替换的原文。**必须全文唯一**(出现 0 次或多处都报错):带上下文能定位的那一段"},
+				"new":  map[string]any{"type": "string"}}}
 	}
 }
 
@@ -178,7 +179,15 @@ func (f *FilesTool) exec(ctx context.Context, name, raw string) (any, error) {
 		if !strings.Contains(s, a.Old) {
 			return map[string]any{"error": fmt.Sprintf("file_edit: %s 中没有匹配片段", p)}, nil
 		}
-		out := strings.ReplaceAll(s, a.Old, a.New)
+		// 唯一匹配(2026-12-13,DESIGN §14.1 P5d ①):以前用 ReplaceAll,同一片段出现两次时
+		// 两处都被改掉、返回体却写 replaced=1 —— 模型以为改了一处、实际改了两处(不可见错误)。
+		// 拒绝面很小:0 处/多处都报错并提示给更长片段,比补丁语法的约束小得多。
+		if n := strings.Count(s, a.Old); n > 1 {
+			return map[string]any{"error": fmt.Sprintf(
+				"file_edit: %s 中该片段出现 %d 次,需要唯一匹配 —— 把 old 扩到能唯一定位的那一段(含上下文)再试;"+
+					"批量改同一片段请逐处调用(第二处已经变了,同一 old 用不了两次)", p, n)}, nil
+		}
+		out := strings.Replace(s, a.Old, a.New, 1)
 		if err := os.WriteFile(p, []byte(out), 0o644); err != nil {
 			return map[string]any{"error": fmt.Sprintf("写 %s: %v", p, err)}, nil
 		}
@@ -270,7 +279,7 @@ func (f *FilesTool) register(tools sdk.ToolRegistry) sdk.Disposer {
 		"required": []any{"path", "old", "new"},
 		"properties": map[string]any{
 			"path": map[string]any{"type": "string"},
-			"old":  map[string]any{"type": "string"},
+			"old":  map[string]any{"type": "string", "description": "原文。必须全文唯一(0 处或多处都报错)"},
 			"new":  map[string]any{"type": "string"},
 		},
 	}}))

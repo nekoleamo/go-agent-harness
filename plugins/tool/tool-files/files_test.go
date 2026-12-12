@@ -100,6 +100,49 @@ func TestFileEdit(t *testing.T) {
 	}
 }
 
+// TestFileEditRequiresUniqueMatch 同一片段出现多处时必须报错、且**盘上内容一字不改**。
+//
+// 回归现场(2026-12-13,DESIGN §14.1 P5d ①):以前用 strings.ReplaceAll,两处都改掉,
+// 返回体却写 replaced=1 —— 模型以为改了一处、实际改了两处(不可见错误)。
+//
+// 反向验证:把 Count 判定换回 ReplaceAll ⇒ 本用例红(内容变成两处都改、且不报错)。
+func TestFileEditRequiresUniqueMatch(t *testing.T) {
+	ws := t.TempDir()
+	c := buildEnv(t, ws, sdk.SandboxWorkspace)
+	if _, err := call(t, c, "file_write", `{"path":"d.txt","content":"v = 1\nv = 1\n"}`); err != nil {
+		t.Fatal(err)
+	}
+	out, err := call(t, c, "file_edit", `{"path":"d.txt","old":"v = 1","new":"v = 2"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out["error"] == nil {
+		t.Fatalf("出现两处时应报错(不猜用户要改哪处): %v", out)
+	}
+	if !strings.Contains(fmt.Sprint(out["error"]), "2 次") {
+		t.Fatalf("报错要点出实际出现次数: %v", out)
+	}
+	got, _ := call(t, c, "file_read", `{"path":"d.txt"}`)
+	if got["content"] != "v = 1\nv = 1" { // file_read 会去掉末尾换行,这里只作交叉核对
+		t.Fatalf("报错时盘上内容不许动: %q", got["content"])
+	}
+	if raw, err := os.ReadFile(filepath.Join(ws, "d.txt")); err != nil || string(raw) != "v = 1\nv = 1\n" {
+		t.Fatalf("报错时盘上字节不许动: %q %v", raw, err)
+	}
+	// 扩到带上下文、能唯一的那一段 → 正常替换
+	out, err = call(t, c, "file_edit", `{"path":"d.txt","old":"v = 1\nv = 1\n","new":"v = 1\nv = 2\n"}`)
+	if err != nil || out["error"] != nil {
+		t.Fatalf("唯一匹配应成功: %v %v", err, out)
+	}
+	got, _ = call(t, c, "file_read", `{"path":"d.txt"}`)
+	if got["content"] != "v = 1\nv = 2" {
+		t.Fatalf("替换结果不符: %q", got["content"])
+	}
+	if raw, err := os.ReadFile(filepath.Join(ws, "d.txt")); err != nil || string(raw) != "v = 1\nv = 2\n" {
+		t.Fatalf("替换后字节不符: %q %v", raw, err)
+	}
+}
+
 // TestSandboxWorkspaceEscape workspace-write:写 workspace 外被拒;读外被拒。Read-only:写被拒读放行。
 func TestSandboxWorkspaceEscape(t *testing.T) {
 	ws := t.TempDir()

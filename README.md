@@ -192,7 +192,7 @@ gah doc <path> [--json|--md|--text] [--page N] [--sheet S] [--tree] [--depth N]
 | 工具 | 说明 |
 |---|---|
 | `shell` | 执行命令(沙箱/审批拦截,写目标裁决,凭据 env 滤除,环境 jail;`data.pty` 可驱动交互进程) |
-| `file_read` / `file_write` / `file_append` / `file_edit` | 读写编辑;`file_read` 支持 `offset`/`limit` 分页并如实报告截断 |
+| `file_read` / `file_write` / `file_append` / `file_edit` | 读写编辑;`file_read` 支持 `offset`/`limit` 分页并如实报告截断;`file_edit` 要求 `old` **全文唯一**(0 处或多处都报错并提示给更长片段) |
 | `file_list` / `file_glob` / `file_grep` | 列目录 / 通配查找 / 内容搜索 |
 | `file_mkdir` / `file_move` / `file_copy` / `file_rename` | 默认不覆盖;同目录临时文件 + rename 原子落盘,跨设备自动改走复制 |
 | `file_delete` / `file_trash_list` / `file_restore` | 默认移入回收站(`$GAH_HOME/trash/`),`permanent: true` 才是真删 |
