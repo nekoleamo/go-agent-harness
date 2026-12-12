@@ -91,6 +91,7 @@ mobile/android/app/src/main/assets/*.wasm
 .pi/wf/TODO.json
 .pi/wf.json.bak-*
 .pi/wf/LATEST.md
+.pi/wf/LATEST.json
 .pi/wf/tasks/
 .pi/wf/reviewed.jsonl
 .pi/wf/gate-cache.json

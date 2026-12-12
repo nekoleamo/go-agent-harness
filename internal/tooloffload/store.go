@@ -93,7 +93,8 @@ var ErrTooLarge = errors.New("原文超过缓存单文件上限,未落盘")
 // Save 把原文写入缓存,返回 offload_id(= sha256)。
 //
 // 超过上限**不落盘**并返回 ErrTooLarge(不写一半、不静默跳过);写盘失败原样返回错误。
-// 成功后会机会性清理超期文件(不阻塞主路径)。
+// 成功后**同步**清理一次超期文件:目录里通常只有几十份,一次 ReadDir+Stat 是微秒级 ——
+// 不上后台 goroutine(那要额外管并发与生命周期,收益不值)。
 func (s Store) Save(content string) (string, error) {
 	if content == "" {
 		return "", errors.New("空内容不需要落盘")

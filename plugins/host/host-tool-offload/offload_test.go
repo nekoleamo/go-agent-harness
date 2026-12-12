@@ -358,6 +358,52 @@ func TestSaveFailureNotSilent(t *testing.T) {
 	}
 }
 
+// TestNoPageToolDoesNotPromiseRetrieval ctx.tools 未装配时取回工具注册不上,
+// 那就不能对模型/界面宣布 "可按 offload_id 取回" —— 否则模型会去调一个不存在的工具。
+//
+// 反向验证:把 havePageTool 判定去掉(回到无条件写 offload_id)⇒ 本用例红。
+func TestNoPageToolDoesNotPromiseRetrieval(t *testing.T) {
+	// 裸 ctx(不装 host-tools):没有 ctx.tools
+	c := newCtx(t)
+	if _, err := (&Plugin{}).Start(c, &sdk.Manifest{Data: map[string]any{"limit": minLimit}}); err != nil {
+		t.Fatal(err)
+	}
+	res := emit(t, c, "shell", strings.Repeat("w", minLimit*2))
+	if res.OffloadID != "" {
+		t.Fatalf("没有取回工具就不该写 offload_id: %q", res.OffloadID)
+	}
+	if strings.Contains(res.Content, "page_hint") || strings.Contains(res.Content, "tool_result_page") {
+		t.Fatalf("内容里不该宣传取回路径: %s", res.Content)
+	}
+	if !strings.Contains(res.Content, "未装配取回工具") {
+		t.Fatalf("要如实说没取回入口: %s", res.Content)
+	}
+	// 对照组:装了 host-tools 就该照旧宣布可取回
+	c2 := newCtxWithTools(t)
+	if _, err := (&Plugin{}).Start(c2, &sdk.Manifest{Data: map[string]any{"limit": minLimit}}); err != nil {
+		t.Fatal(err)
+	}
+	if res2 := emit(t, c2, "shell", strings.Repeat("w", minLimit*2)); res2.OffloadID == "" {
+		t.Fatal("装了取回工具时应宣布可取回")
+	}
+}
+
+// TestRetainDaysOverflowGuard cache_retain_days 超过上限要显式拒绝:
+// 再大时间乘法会溢出成负数,而负值在 store 里等价于"没配" ⇒ 静默回落 7 天。
+func TestRetainDaysOverflowGuard(t *testing.T) {
+	if _, err := (&Plugin{}).Start(newCtx(t), &sdk.Manifest{Data: map[string]any{
+		"limit": minLimit, "cache_retain_days": maxRetainDays + 1,
+	}}); err == nil || !strings.Contains(err.Error(), "太大") {
+		t.Fatalf("超上限应报错: %v", err)
+	}
+	// 恰好在上限上要能通过(不至于把合法配置也拒了)
+	if _, err := (&Plugin{}).Start(newCtx(t), &sdk.Manifest{Data: map[string]any{
+		"limit": minLimit, "cache_retain_days": maxRetainDays,
+	}}); err != nil {
+		t.Fatalf("等于上限应放行: %v", err)
+	}
+}
+
 func itoa(n int) string { return fmt.Sprint(n) }
 
 // newCtxWithTools 装一份真实 host-tools(取回工具要注册进 ctx.tools)。

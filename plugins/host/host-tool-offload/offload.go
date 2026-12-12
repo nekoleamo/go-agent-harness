@@ -74,10 +74,13 @@ func (p *Plugin) Start(c sdk.Ctx, m *sdk.Manifest) (sdk.Disposer, error) {
 	lg := c.Logger()
 	page := &resultPageTool{store: store, pageLimit: pageSize(cfg.limit)}
 	// 取回入口(P2-2a):原文落了盘才谈得上"取回"。
+	// 注:ctx.tools 未装配时取回工具注册不上 —— 那时下面不能对模型宣布"可按 id 取回"。
 	var tools sdk.ToolRegistry
+	havePageTool := false
 	regDisposer := sdk.Disposer(func() {})
 	if err := c.Inject("ctx.tools", &tools); err == nil {
 		regDisposer = tools.Register(page)
+		havePageTool = true
 	}
 	subDisposer := c.Subscribe("tools/post-execute", func(ctx context.Context, ev *sdk.Event) error {
 		res, ok := ev.Payload.(*sdk.ToolResult)
@@ -103,9 +106,13 @@ func (p *Plugin) Start(c sdk.Ctx, m *sdk.Manifest) (sdk.Disposer, error) {
 		// 超单文件上限则如实说"没缓存",不假装能取回。
 		id, err := store.Save(r.Data)
 		switch {
-		case err == nil:
+		case err == nil && havePageTool:
 			res.OffloadID = id
 			res.Content = withOffloadNote(orig, r.Visible, id, cfg.limit)
+		case err == nil:
+			// 落盘成功但本环境没有取回工具:不写 offload_id / page_hint(那会让模型或界面
+			// 去调一个不存在的工具),但如实说「原文已另存」与可行的替代取法。
+			res.Content = tooloffload.MarkUncached(r.Visible, "原文已另存(本环境未装配取回工具),请用更窄的取用范围重读")
 		case errors.Is(err, tooloffload.ErrTooLarge):
 			res.Content = tooloffload.MarkUncached(r.Visible, "原文太大,未缓存(请用更窄的取用范围重读)")
 		default:
@@ -119,6 +126,10 @@ func (p *Plugin) Start(c sdk.Ctx, m *sdk.Manifest) (sdk.Disposer, error) {
 	})
 	return func() { subDisposer(); regDisposer() }, nil
 }
+
+// maxRetainDays 缓存保留期上限(10 年)。超过它 time.Duration 乘法会溢出成负数,
+// 而负值在 store 里等价于"没配" ⇒ 静默回落默认 7 天。
+const maxRetainDays = 3650
 
 // store 由配置构造原文缓存(目录固定经数据根派生,只有保留期/上限可配)。
 func (c config) store() tooloffload.Store {
@@ -234,6 +245,11 @@ func parseConfig(m *sdk.Manifest) (config, error) {
 		n, ok := toInt(v)
 		if !ok || n < 0 {
 			return cfg, fmt.Errorf("host-tool-offload: data.cache_retain_days 必须是非负整数(0 = 默认 7 天), got %T", v)
+		}
+		// 上限定 10 年:再大就会让 time.Duration 乘法溢出变成负数,
+		// 而 Retain <= 0 会被当成"没配"静默回落 7 天 —— 用户设的数被悄悄换掉。
+		if n > maxRetainDays {
+			return cfg, fmt.Errorf("host-tool-offload: data.cache_retain_days=%d 太大(上限定 %d 天)", n, maxRetainDays)
 		}
 		cfg.retainDays = n
 	}
