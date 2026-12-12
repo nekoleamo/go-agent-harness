@@ -9,7 +9,7 @@
 
 ## 1. What it is
 
-- **One static binary**: `CGO_ENABLED=0`, four cross-compile targets (darwin / windows on amd64 / arm64); measured 26.9-29.1 MiB single file, 12.5-13.7 MiB gzipped (smallest on darwin/arm64, largest on windows/amd64), gates at 30 / 15 MiB (`scripts/size-check.sh`). **Linux is no longer supported as of 2026-11-20** (the Linux code paths still build from source, but no artifacts are published and CI no longer verifies them).
+- **One static binary**: `CGO_ENABLED=0`, four cross-compile targets (darwin / windows on amd64 / arm64); measured 31.7-34.7 MiB single file, 14.4-16.1 MiB gzipped (smallest on darwin/arm64, largest on windows/amd64; four targets measured 2026-12), gates at 35 / 18 MiB (`scripts/size-check.sh`). **Linux is no longer supported as of 2026-11-20** (the Linux code paths still build from source, but no artifacts are published and CI no longer verifies them).
 - **Zero runtime deps**: no Node runtime, no node_modules, no version managers; starts under a bare `env -i`.
 - **Fully portable**: the data root is `gah-data/` next to the binary, created on first run; `gah` + `gah-data/` is the whole deployment, upgrades replace a single file.
 - **One source, three shapes**: TUI, Web (frontend embedded via `go:embed`) and headless are three profiles of the same process; the desktop shell reuses the same sidecar.
@@ -34,6 +34,9 @@
 | **MCP / ACP, both ways** | MCP client bridge and server mode; `gah acp` is a first-class agent for editors, `acp-client` delegates work to external coding agents |
 | **Plugin install** | CLI `/install` and the Web panel share one core: source pinning with drift guard, `--prebuilt`, integrity gate, start/stop at will |
 | **Desktop shell** | Go + [mygo](https://github.com/egoist/mygo) (webview mode): tray (double-click shows/hides the window, single click opens the menu, right click opens it directly), notifications, autostart, single instance, multi-session windows, a tray overview panel (is it running? is the service reachable?), `gah-shell.log` diagnostics; auto-update with its own ed25519 manifest and a separate installer (the Windows portable build updates in place too) |
+| **Domain customisation** | Role packs gain `templates/` (read-only index) and `recipes/` (read a recipe on demand); built-in samples cover engineering / admin / finance / office, and import/export go through the three rolepack gates (name / family / pack cap) |
+| **Tool tiers** | `core` / `deferred`: deferred tools ship no schema; `tool_discover` lists them and `tool_activate` loads one (`defer_rest` / `tools_exclude` configurable) |
+| **Embedded memory** | Session search runs on the **embedded mnemo engine** (no model, always base tier); the session log feeds it as it is written; `/memory` commands for browse / prune / import / export |
 | **Document preview** | One block model rendered in four places (markdown / text / code / CSV / notebook / PDF / Office): Web workbench, TUI pager, `gah doc` |
 
 ## 3. Quick start
@@ -194,10 +197,13 @@ index (results are no longer truncated by a scan budget: `truncated` is always f
 | `file_list` / `file_glob` / `file_grep` | list / glob / content search |
 | `file_mkdir` / `file_move` / `file_copy` / `file_rename` | never overwrite by default; temp file plus rename for atomic writes, copies across devices |
 | `file_delete` / `file_trash_list` / `file_restore` | trash by default (`$GAH_HOME/trash/`); `permanent: true` really deletes |
+| `read_document` / `doc_open` / `doc_list` | document preview: extracted into one block model (markdown / text / code / CSV / notebook / PDF / Office) |
 | `image_ops` | info / convert / resize / crop / rotate / compress / thumbnail (metadata incl. GPS stripped by default) |
 | `web_fetch` / `web_search` | fetch a page / search the web (AnySearch by default, no key; anti-injection and private-address blocks on by default) |
-| `workflow` / `workflow_collect` | starlark scripts composing tool calls (sandboxed, can run in background) |
+| `workflow` / `workflow_collect` | starlark scripts composing tool calls (sandboxed, can run in background); built-in sheet functions `sheet_read` / `sheet_write` / `sheet_join` / `sheet_diff` / `sheet_group` (finance reconciliation uses them) |
 | `job_list` / `job_output` / `job_kill` | background jobs |
+| `tool_discover` / `tool_activate` | deferred tools: the former lists what is not open, the latter opens one and ships its schema (saves tokens) |
+| `tool_result_page` | fetch the original text a context-slimming pass elided, page by page (`offload_id`) |
 | `memory` · `todo` · `auto_plan` · `session_search` | cross-session memory / todos / plan mode / past-session search |
 | `schedule` | schedule management (**disabled by default**: the host-schedule plugin is not assembled, so the `/schedule` command and the settings section disappear with it; to re-enable, add a project bundle patch setting `enabled: true` on host-schedule and tool-schedule) |
 | `subagent` | subagent delegation; `isolate="worktree"` runs it in a managed git worktree |
@@ -346,7 +352,7 @@ Hard rules: plugins import `sdk/` only — never `core/`, `tui/` or another plug
 ./scripts/gen.sh web-dev   # frontend HMR (vite watch + GAH_WEB_STATIC)
 ```
 
-- **Gates (CI and local share one source)**: `bash scripts/gate.sh` (gofmt + vet + staticcheck, three modules), full `go test -race`, `scripts/coverage-check.sh` (per-package ratchet plus a global floor), `scripts/size-check.sh` (single file ≤30 MiB / gz ≤15 MiB), frontend `npm test` and `npm run test:layout` (real-browser layout regression).
+- **Gates (CI and local share one source)**: `bash scripts/gate.sh` (gofmt + vet + staticcheck, three modules), full `go test -race`, `scripts/coverage-check.sh` (per-package ratchet plus a global floor), `scripts/size-check.sh` (single file ≤35 MiB / gz ≤18 MiB), frontend `npm test` and `npm run test:layout` (real-browser layout regression).
 - **Release**: pushing a `v*` tag triggers two pipelines (CLI and desktop shell) that share one GitHub Release and `desktop-latest.json`; the Gitee mirror is synced locally by `scripts/mirror-gitee.sh`.
 - `sdk/` is a separate module (`go.work`), so `go vet/test/staticcheck` must run inside it too.
 

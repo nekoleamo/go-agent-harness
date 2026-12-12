@@ -29,7 +29,7 @@
 **授权口径**：预置技能正文**一律原创**。参考生态的**能力分类与触发词设计**，
 不抄正文 —— 生态 `SKILL.md` 是第三方创作物，授权各异，抄进来有法律问题。
 
-## 3. 当前配方（12 角色 × 2 技能 = 24 条）
+## 3. 当前配方（13 角色 × 2 技能 = 25 条）
 
 | 角色 | 技能 | 管什么 |
 |---|---|---|
@@ -45,6 +45,29 @@
 | 技术文档 | `runnable-commands` / `prerequisites` | 能复制粘贴 + 给预期输出 / 前置条件每条可确认 |
 | 翻译 | `glossary-consistency` / `ambiguity-parallel` | 术语表是唯一事实源 / 歧义两解并列不替读者决定 |
 | 技术导师 | `diagnose-first` / `progressive-drill` | 先定位卡在哪一层 / 每题只加一个难点 |
+| 行政 | `meeting-minutes`（+ 默认池 1 条） | 纪要四要素：谁/决定/待办/何时复核，写成能直接转发的形态 |
+
+### 3.1 领域包：`templates/` 与 `recipes/`（2026-12 新增）
+
+角色目录下可以再放两类**只读资产**，与 `skills/` 平级：
+
+| 目录 | 形态 | 谁读它 | 约束 |
+|---|---|---|---|
+| `templates/` | 静态样板（`.md` / `.csv` …） | 模型的 `list_roles` / `read_role` 只看到**名字清单** | 名字过 `ValidateAssetName`（防 `.DS_Store` 这类杂物把整套导出打死） |
+| `recipes/` | Starlark 配方（`.star`） | 模型按需 `read_recipe` 取来再用 `workflow` 跑 | 名字过 `ValidateRecipeName`；导出/导入同受 `rolepack` 三道闸（名 / family / 包上限 `MaxPackBytes`） |
+
+当前样例（四领域，各一份）：
+
+| 角色 | templates | recipes |
+|---|---|---|
+| 编程大师 | `评审清单.md` | `review-scan.star`（扫工作区 TODO/FIXME/XXX 残留,去重成清单） |
+| 财务 | `科目表.csv` / `汇总表.csv` / `报表模板.md` | `tie-out.star`（两表对位 + 差集 + 差异表）/ `diff-two-tables.star`（按主键算差额,标出只在一边的键） |
+| 行政 | `纪要样板.md` | `minutes.star`（随记按议题切块,出「结论 / 依据 / 行动项」骨架） |
+| 技术文档 | `稿纸.md` | `outline.star`（素材归到背景 / 要点 / 下一步三桶） |
+
+**配方不是技能**：技能是提示词（教模型怎么做），配方是**可执行代码**（让模型不必重新生成这段
+逻辑，也天然落在 Starlark 沙箱里）。写配方时只用 `workflow` 已内建的函数与工具桥，不要假设
+有 shell。
 
 ## 4. 契约（会被测试挡下）
 

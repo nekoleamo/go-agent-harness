@@ -9,7 +9,7 @@
 
 ## 一、项目定位
 
-- **单一静态二进制**:`CGO_ENABLED=0`,四目标交叉编译(darwin / windows × amd64 / arm64);实测单文件 26.9–29.1 MiB、gz 12.5–13.7 MiB(darwin/arm64 最小、windows/amd64 最大),体积门 ≤30 / ≤15 MiB(`scripts/size-check.sh`)。**Linux 自 2026-11-20 起不再支持**(源码里的 Linux 分支仍可自行构建,但不再产出发行产物、也不再在 CI 上验证)。
+- **单一静态二进制**:`CGO_ENABLED=0`,四目标交叉编译(darwin / windows × amd64 / arm64);实测单文件 31.7–34.7 MiB、gz 14.4–16.1 MiB(darwin/arm64 最小、windows/amd64 最大;2026-12 四目标实测),体积门 ≤35 / ≤18 MiB(`scripts/size-check.sh`)。**Linux 自 2026-11-20 起不再支持**(源码里的 Linux 分支仍可自行构建,但不再产出发行产物、也不再在 CI 上验证)。
 - **零运行时依赖**:无 node 运行时、无 node_modules、无版本管理器;裸环境 `env -i` 可直接启动。
 - **完全便携**:数据根 = 二进制同级 `gah-data/`,首次启动自动创建;部署目录内 `gah` + `gah-data/` 即完整,升级只换单文件。
 - **三端同源**:TUI、Web(前端 `go:embed` 内嵌)、headless 是同一进程的三个 profile;桌面壳复用同一个 sidecar 产物。
@@ -35,6 +35,9 @@
 | **MCP / ACP 双向** | MCP client 桥与 server 端;`gah acp` 被编辑器当一等 agent,`acp-client` 把任务委派给外部编码 agent |
 | **插件安装** | CLI `/install` / Web 面板共用一份内核;来源固定与漂移守卫、`--prebuilt` 免构建脚本、完整性闸、随时启停 |
 | **桌面壳** | Go + [mygo](https://github.com/egoist/mygo)(webview 模式):托盘(左键双击显示/隐藏窗口,单击弹菜单,右键直接弹菜单)、通知、开机自启、单实例、多会话窗口、托盘概览浮层(在不在跑/失联就看它)、`gah-shell.log` 诊断;自动更新(自持 ed25519 清单 + 独立安装器,Windows 便携版也能就地升级) |
+| **领域定制** | 角色包扩 `templates/`(只读索引)与 `recipes/`(按需读配方);内置样例覆盖工程 / 行政 / 财务 / 办公四领域,导入导出走 rolepack 三道闸(名/family/包上限) |
+| **工具分档** | `core` / `deferred` 两档:按需工具不下发 schema,`tool_discover` 现查、`tool_activate` 现开(`defer_rest` / `tools_exclude` 可配) |
+| **记忆内嵌** | 会话检索走**内嵌 mnemo 引擎**(零模型、恒 base 档),会话落盘写时直通;`/memory` 命令面(浏览 / 清理 / 导入 / 导出) |
 | **文档预览** | 一套块模型 + 四端渲染(markdown / 文本 / 代码 / CSV / notebook / PDF / Office),Web 工作台、TUI pager、`gah doc` |
 
 ## 三、快速开始
@@ -193,10 +196,13 @@ gah doc <path> [--json|--md|--text] [--page N] [--sheet S] [--tree] [--depth N]
 | `file_list` / `file_glob` / `file_grep` | 列目录 / 通配查找 / 内容搜索 |
 | `file_mkdir` / `file_move` / `file_copy` / `file_rename` | 默认不覆盖;同目录临时文件 + rename 原子落盘,跨设备自动改走复制 |
 | `file_delete` / `file_trash_list` / `file_restore` | 默认移入回收站(`$GAH_HOME/trash/`),`permanent: true` 才是真删 |
+| `read_document` / `doc_open` / `doc_list` | 文档预览:抽取为块模型(markdown / 文本 / 代码 / CSV / notebook / PDF / Office) |
 | `image_ops` | info / convert / resize / crop / rotate / compress / thumbnail(默认剥离元数据含 GPS) |
 | `web_fetch` / `web_search` | 抓正文 / 联网搜索(默认 AnySearch 匿名可用;反注入与内网拦截默认开) |
-| `workflow` / `workflow_collect` | starlark 脚本组合多步工具调用(天然沙箱,可后台) |
+| `workflow` / `workflow_collect` | starlark 脚本组合多步工具调用(天然沙箱,可后台);内建表格函数 `sheet_read` / `sheet_write` / `sheet_join` / `sheet_diff` / `sheet_group`(财务对账即用它) |
 | `job_list` / `job_output` / `job_kill` | 后台任务 |
+| `tool_discover` / `tool_activate` | 按需工具:前者列出未打开的工具,后者打开它并下发 schema(分档省 token) |
+| `tool_result_page` | 取回被上下文瘦身省略的工具结果原文(按 `offload_id` 分段) |
 | `memory` · `todo` · `auto_plan` · `session_search` | 跨会话记忆 / 待办 / 规划模式 / 历史会话检索 |
 | `schedule` | 定时计划管理(**默认停用**:宿主插件 host-schedule 不装配,/schedule 命令与设置段随之消失;重开 = 项目 bundle patch 给 host-schedule 与 tool-schedule 置 enabled: true) |
 | `subagent` | 子代理委派;`isolate="worktree"` 隔离到受管 git worktree |
@@ -345,7 +351,7 @@ MCP server 是第三方代码,起进程时按内核沙箱限制文件写。作�
 ./scripts/gen.sh web-dev   # 前端热更开发(vite watch + GAH_WEB_STATIC)
 ```
 
-- **门禁(CI 与本地同源)**:`bash scripts/gate.sh`(gofmt + vet + staticcheck,三 module)、全库 `go test -race`、`scripts/coverage-check.sh`(逐包棘轮 + 全局下限)、`scripts/size-check.sh`(单文件 ≤30 MiB / gz ≤15 MiB)、前端 `npm test` 与 `npm run test:layout`(真浏览器布局回归)。
+- **门禁(CI 与本地同源)**:`bash scripts/gate.sh`(gofmt + vet + staticcheck,三 module)、全库 `go test -race`、`scripts/coverage-check.sh`(逐包棘轮 + 全局下限)、`scripts/size-check.sh`(单文件 ≤35 MiB / gz ≤18 MiB)、前端 `npm test` 与 `npm run test:layout`(真浏览器布局回归)。
 - **发行**:打 `v*` tag 触发两条流水线(CLI 与桌面壳),共用同一个 GitHub Release 与 `desktop-latest.json`;Gitee 镜像由 `scripts/mirror-gitee.sh` 本机同步。
 - `sdk/` 是独立 module(`go.work`),`go vet/test/staticcheck` 需在其中单独跑。
 
