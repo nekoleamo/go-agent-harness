@@ -26,6 +26,9 @@ func (p *Plugin) Start(c sdk.Ctx, m *sdk.Manifest) (sdk.Disposer, error) {
 	h := &Host{c: c, m: m}
 	disposers := []sdk.Disposer{}
 	for _, spec := range h.specs() {
+		if e, ok := desktopEntries[spec.Name]; ok {
+			spec.Desktop = e
+		}
 		if _, ok := cmds.Get(spec.Name); ok {
 			continue // 防重:已有注册(如 TUI 先装配)不覆盖
 		}
@@ -327,6 +330,32 @@ func (h *Host) specs() []sdk.CommandSpec {
 		// 都能用 /stop 取消当前回合,与 TUI Esc、Web 取消按钮共用 ctx.turnControl。
 		{Name: "stop", Usage: "/stop", Desc: "取消当前回合(等价 TUI Esc / Web 取消按钮)", Run: h.cmdStop},
 	}
+}
+
+// desktopEntries 命令 → 桌面端入口声明(P7c,sdk/desktop.go)。
+//
+// 集中成一张表而不是散在各个 spec 字面量里:一是加一行就能补一个入口,二是契约测试
+// (tests/desktop_entry_guard_test.go)按「能力」去重,同一个能力多个命令不会重复计。
+// 口径与 docs/CLIENT_STRATEGY.md 附表 A 一致:`Pending` = 落点已定、组件待 7d 交付,
+// 契约测试对 Pending 项暂不要求组件存在,但会把它列进待落地清单逼逐个转正。
+var desktopEntries = map[string]sdk.DesktopEntry{
+	// ⑤⑥ 上下文分解与缓存指纹:同一张诊断视图的两段(P1/P2 的验收数字从这里读)
+	"context": {Capability: "context-breakdown", Kind: sdk.DesktopView, View: "SettingsDiagSection", Pending: true},
+	"cache":   {Capability: "cache-fingerprints", Kind: sdk.DesktopView, View: "SettingsDiagSection", Pending: true},
+	// ⑦ 跨会话用量:看板的 usage 卡只聚合当前会话,跨会话账要单独的视图
+	"usage": {Capability: "usage-cross-session", Kind: sdk.DesktopView, View: "UsageCrossSessionView", Pending: true},
+	// ⑧ 会话速览
+	"recap": {Capability: "session-recap", Kind: sdk.DesktopView, View: "SessionRecapView", Pending: true},
+	// ⑨ 规划进度(注意:看板的 plan 卡是**定时任务**,不是这个)
+	"plan": {Capability: "plan-progress", Kind: sdk.DesktopView, View: "PlanProgressView", Pending: true},
+	// ⑩ 待办清单(后端 /api/todo 早就有,前端零调用)
+	"todo": {Capability: "todo-list", Kind: sdk.DesktopView, View: "TodoListView", Pending: true},
+	// ⑪ 联网搜索诊断(含实跑一次)
+	"websearch": {Capability: "websearch-diagnosis", Kind: sdk.DesktopView, View: "SearchDiagView", Pending: true},
+	// ② rolepack 导入:面板已有「导入」按钮,缺包内容树与逐条拒绝原因
+	"role-pack": {Capability: "rolepack-import", Kind: sdk.DesktopPanel, View: "SettingsRoleSection", Section: "role", Pending: true},
+	// ③ 会话记忆库(设置·会话检索库):面板已有,缺会话库自己的命中测试
+	"memory": {Capability: "memory-library", Kind: sdk.DesktopPanel, View: "SettingsMemoryLibrary", Section: "memory"},
 }
 
 // —— 执行器 ——

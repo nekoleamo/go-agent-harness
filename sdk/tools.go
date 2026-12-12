@@ -43,6 +43,11 @@ type ToolDefinition struct {
 	// approval_tools 的逐工具裁决)。
 	Tier ToolTier `json:"tier,omitempty"`
 
+	// Desktop 桌面端入口声明(P7c,见 sdk/desktop.go 与 docs/CLIENT_STRATEGY.md)。
+	// 零值 = 不是用户入口(纯模型侧工具,它的"界面"就是会话流)。
+	// json 忽略:它只在宿主与契约测试之间流转,不下发模型、也不进插件协议。
+	Desktop DesktopEntry `json:"-"`
+
 	// ApprovalTargetParam 可选**能力声明**:本工具是「代理工具」—— 一次调用代表对**另一个
 	// 工具**的调用(如 MCP 检索模式的 mcp_call:name 参数承载真实工具名)。
 	// 声明后宿主审批把 approval_tools 里针对**真实工具名**的规则作用到本次调用

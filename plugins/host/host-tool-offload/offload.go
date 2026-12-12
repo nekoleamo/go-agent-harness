@@ -137,6 +137,9 @@ func (t *resultPageTool) Definition() sdk.ToolDefinition {
 			},
 		},
 		PathParamsDeclared: true, // offload_id 是缓存标识,不是文件路径
+		// 桌面端落点(P7c):会话流行尾的「n」就走这个工具(不走 REST 旁路),
+		// 界面与模型同一条路径 —— 已交付(2457302),故 Pending=false。
+		Desktop: sdk.DesktopEntry{Capability: "offload-fetch", Kind: sdk.DesktopView, View: "StreamView"},
 	}
 }
 

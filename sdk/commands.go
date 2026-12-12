@@ -19,6 +19,9 @@ type CommandSpec struct {
 	// 如插件/任务列表)。枚举选完 → 下一级;自由级 → 断点回输入框补参
 	// (提示继续输入);无定义级 → 直接执行。零值 = 无参数级。
 	Args []ArgLevel
+	// Desktop 桌面端入口声明(P7c,见 sdk/desktop.go):命令"能跑"不自动等于"有落点",
+	// 面板/视图这类结构化落点要在这里声明,契约测试会拿注册面与它对齐。
+	Desktop DesktopEntry `json:"-"`
 }
 
 // ArgLevel 一级参数定义:枚举(可选项)或自由(需手动输入,选择器断点)。

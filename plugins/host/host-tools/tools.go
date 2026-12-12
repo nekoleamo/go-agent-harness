@@ -558,6 +558,9 @@ func (t *toolDiscover) Definition() sdk.ToolDefinition {
 		Description:        "列出当前**未打开**的工具(名字 + 一句话用途)。需要其中某个时先 tool_activate 打开它,再照常调用。",
 		InputSchema:        map[string]any{"type": "object"},
 		PathParamsDeclared: true,
+		// 桌面端落点(P7c):分档的存在感要能在设置面板里看见(tier 标签 + 激活态),
+		// 而不是只有模型调 discover 时才"有"。面板待 7d 交付 ⇒ Pending。
+		Desktop: sdk.DesktopEntry{Capability: "tool-tier", Kind: sdk.DesktopPanel, View: "SettingsToolsSection", Section: "tools", Pending: true},
 	}
 }
 
