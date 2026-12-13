@@ -285,7 +285,8 @@ wait_ci() {
 #   ① 目录已存在 + 非域包文件(role.yaml/AGENTS.md/skills)有变 → 必须重放;
 #   ② 目录已存在 + 只改了 templates/recipes/ → **拷文件即可**(listAssets 运行时 ReadDir、
 #      RoleSpec 装载时现填索引,所以域包不需要重放);
-#   ③ 上个 tag 里没有这个目录 → 新增角色,升级即落地。
+#   ③ 上个 tag 里没有这个目录 → 新增角色,升级即落地;
+#   ④ HEAD 里已经没有这个目录 → 角色已下线:留着本地目录不影响新版,删也回不来。
 presetUpgradeNote() {
   local base="${1:-}"
   say ""
@@ -296,9 +297,16 @@ presetUpgradeNote() {
     return 0
   fi
   local r files joined
-  local -a replay=() copyonly=() added=()
+  local -a replay=() copyonly=() added=() retired=()
   while IFS= read -r r; do
     [ -n "$r" ] || continue
+    # 先判「HEAD 里还有没有这个目录」:被删除的预置角色一定也出现在 diff 里(role.yaml 显示为
+    # 删除),不先拦就会被归进 REPLAY —— 而 seed 里已经没有它,重启不会重放,那段"删了再重启"
+    # 的建议对用户是纯损失(2026-12-13 审查)。
+    if ! git cat-file -e "HEAD:internal/embed/seed/roles/${r}" 2>/dev/null; then
+      retired+=("$r")
+      continue
+    fi
     if ! git cat-file -e "${base}:internal/embed/seed/roles/${r}" 2>/dev/null; then
       added+=("$r")
       continue
@@ -311,12 +319,17 @@ presetUpgradeNote() {
     fi
   done < <(git diff --name-only "${base}"..HEAD -- internal/embed/seed/roles | awk -F/ 'NF>=6 {print $5}' | sort -u)
 
-  if [ ${#replay[@]} -eq 0 ] && [ ${#copyonly[@]} -eq 0 ] && [ ${#added[@]} -eq 0 ]; then
+  if [ ${#replay[@]} -eq 0 ] && [ ${#copyonly[@]} -eq 0 ] && [ ${#added[@]} -eq 0 ] && [ ${#retired[@]} -eq 0 ]; then
     say "自 ${base} 以来没有预置角色内容变更。"
     say "-----------------------------------------------------------"
     return 0
   fi
   say "预置角色内容有更新。**升级用户默认拿不到旧目录里的新内容**:EnsureRoles 对已存在的角色目录整体跳过。"
+  if [ ${#retired[@]} -gt 0 ]; then
+    joined="$(IFS=', '; echo "${retired[*]}")"
+    say "- **已下线**的预置角色(新版 seed 里没有这个目录,重启不会重放):${joined}"
+    say "  本地目录留着不影响新版;想清理就自己删。**不要**把它当成「要重放」去删 —— 删了也回不来。"
+  fi
   if [ ${#replay[@]} -gt 0 ]; then
     joined="$(IFS=', '; echo "${replay[*]}")"
     say "- 需要**重放**的既有角色(role.yaml / AGENTS.md / skills 有变,只拷域包不够):${joined}"

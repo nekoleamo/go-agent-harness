@@ -110,7 +110,8 @@
   与拿到新版 `role.yaml` 二者不可兼得，要保留自己的改动就照新版手工合并。
 - 新角色（目录不存在）不受这条影响：升级即落地。
 - **受影响清单不手写**：`scripts/release.sh` 的 `presetUpgradeNote()` 在 `release.sh tag` 时按
-  `git diff <上个 tag>..HEAD -- internal/embed/seed/roles` **派生**，并分三类 ——
+  `git diff <上个 tag>..HEAD -- internal/embed/seed/roles` **派生**，并分四类 ——
   ① 需重放（非域包文件有变）② 只需拷文件（只改了 `templates/`/`recipes/`）③ 新增（上个 tag
-  没有该目录）。本文只描述规则，不维护名单；要核对就看去 tag 时的那段输出。
+  没有该目录）④ **已下线**（HEAD 里已经没有该目录：本地留着不影响新版，删也回不来，不要
+  当成"要重放"去删）。本文只描述规则，不维护名单；要核对就看去 tag 时的那段输出。
 - 预置技能**不进共享库默认池**：它们只在挂了对应角色时可见。
