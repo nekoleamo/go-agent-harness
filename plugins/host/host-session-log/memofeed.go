@@ -73,6 +73,13 @@ func (m *memofeed) open() bool {
 	m.mu.Unlock()
 	m.loadKeys(sessionsDir())
 	m.mu.Lock()
+	if m.closed {
+		// 真关完了(不是 closing):Close 已经走过"取 w/st → 关"的那一步,看不到这个新库 ——
+		// 必须自己关掉,否则句柄泄漏(Windows 上表现成 TempDir 删不掉 mnemo.db)。
+		// closing 期间**允许**开:Close 正等着后台导入跑完,随后会把这里的 w/st 一起关掉。
+		_ = st.Close()
+		return false
+	}
 	m.st = st
 	m.w = memostore.NewWriter(st, func(err error) {
 		m.warnOnce("记忆库写入失败(会话不受影响): " + err.Error())

@@ -79,6 +79,7 @@ func TestMemofeedDisabledWhenNoHome(t *testing.T) {
 	defer mf.Close()
 	l.feed = mf
 	l.SetPath(filepath.Join(t.TempDir(), "s.jsonl"))
+	defer l.Close() // 不关的话 jsonl 句柄一直开着(Windows 上 TempDir 清理会红)
 	if err := l.Append(sdk.SessionEvent{Kind: sdk.EventUserMessage, Payload: sdk.UserMessage{Content: "x"}}); err != nil {
 		t.Fatalf("记忆库不可用时会话落盘不能失败: %v", err)
 	}
@@ -166,6 +167,7 @@ func TestPluginStartAndDispose(t *testing.T) {
 	l := newLog(filepath.Join(sdk.Home(), "sessions", "proj-x.jsonl"))
 	l.feed = newMemofeed(func(string) {})
 	defer l.feed.Close()
+	defer l.Close() // jsonl 句柄也要关(Windows 上 TempDir 清理会红)
 	if err := l.Append(sdk.SessionEvent{Kind: sdk.EventUserMessage, Payload: sdk.UserMessage{Content: "生命周期用例"}}); err != nil {
 		t.Fatal(err)
 	}

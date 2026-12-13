@@ -134,8 +134,14 @@ func TestMemoryLibraryExport(t *testing.T) {
 	body2, _ := json.Marshal(map[string]any{"action": "export", "path": want})
 	rec2 := httptest.NewRecorder()
 	s.handleMemoryLibrary(rec2, httptest.NewRequest(http.MethodPost, "/api/memory/library", strings.NewReader(string(body2))))
-	if rec2.Code != http.StatusOK || !strings.Contains(rec2.Body.String(), want) {
-		t.Fatalf("指定路径导出应成功并回显路径: %d %s", rec2.Code, rec2.Body.String())
+	var out2 map[string]any
+	if err := json.Unmarshal(rec2.Body.Bytes(), &out2); err != nil {
+		t.Fatalf("响应不是 JSON: %v %s", err, rec2.Body.String())
+	}
+	// 按**字段**比路径:在 JSON 文本里 Contains 原始路径,Windows 上反斜杠是双写的 ⇒ 恒假
+	// (2026-12-13 发布 CI 实测)。
+	if rec2.Code != http.StatusOK || out2["path"] != want {
+		t.Fatalf("指定路径导出应成功并回显路径: %d %v", rec2.Code, out2["path"])
 	}
 	if _, err := os.Stat(want); err != nil {
 		t.Fatalf("指定路径的文件应存在: %v", err)
