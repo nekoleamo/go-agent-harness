@@ -579,6 +579,13 @@ func TestMemoryCommandArgLevelHints(t *testing.T) {
 	if len(spec.Args) < 2 {
 		t.Fatalf("/memory 应有两级参数定义,got %d", len(spec.Args))
 	}
+	// Usage 自述面必须覆盖**已存在的子命令**(2026-12-13 审查):以前只列到 extract,
+	// history/import/export/prune 与 export 的 --force 只能靠 Options 猜。
+	for _, want := range []string{"history", "import", "export", "prune", "[--force]"} {
+		if !strings.Contains(spec.Usage, want) {
+			t.Fatalf("Usage 缺 %q(help 与命令面板都读这一串):%s", want, spec.Usage)
+		}
+	}
 	// 一级枚举里必须能选到后面新增的子命令(status / extract)
 	var subNames []string
 	for _, o := range spec.Args[0].Options([]string{"memory"}) {
@@ -1102,5 +1109,63 @@ func TestCmdMemoryHistoryOnBrokenHome(t *testing.T) {
 	}
 	if !strings.Contains(out, "未建立") && !strings.Contains(out, "为空") {
 		t.Fatalf("应明说读不到: %s", out)
+	}
+}
+
+// TestCmdMemoryExportGuards 导出命令面的两道拒绝与 --force(2026-12-13 审查):
+// 落结论层被拒(且事实源不动)、目标已存在提示 --force、带 --force 才覆盖。
+//
+// 反向验证:去掉 memoryExport 里的 errors.Is 分支 ⇒ 报错文案退化,首条断言红。
+func TestCmdMemoryExportGuards(t *testing.T) {
+	h := memHost(t)
+	if _, err := h.cmdMemory([]string{"add", "交付前先跑一遍 gate"}); err != nil {
+		t.Fatal(err)
+	}
+	// ① 结论层文件当落点:拒,且给出的下一步是"换路径"
+	_, err := h.cmdMemory([]string{"export", memory.UserPath()})
+	if err == nil || !strings.Contains(err.Error(), "结论层") {
+		t.Fatalf("落结论层应被拒并说明原因: %v", err)
+	}
+	if raw, _ := os.ReadFile(memory.UserPath()); !strings.Contains(string(raw), "交付前先跑一遍 gate") {
+		t.Fatalf("被拒时事实源不许动: %q", raw)
+	}
+	// ② 已存在的目标:拒,并指出 --force
+	p := filepath.Join(t.TempDir(), "dup.md")
+	if err := os.WriteFile(p, []byte("手改内容"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.cmdMemory([]string{"export", p}); err == nil || !strings.Contains(err.Error(), "--force") {
+		t.Fatalf("已存在应提示 --force: %v", err)
+	}
+	if raw, _ := os.ReadFile(p); string(raw) != "手改内容" {
+		t.Fatalf("被拒时不许动目标文件: %q", raw)
+	}
+	// ③ --force:真的写
+	out, err := h.cmdMemory([]string{"export", p, "--force"})
+	if err != nil || !strings.Contains(out, p) {
+		t.Fatalf("--force 应写成功: %v (%s)", err, out)
+	}
+	if raw, _ := os.ReadFile(p); !strings.Contains(string(raw), "交付前先跑一遍 gate") {
+		t.Fatalf("覆盖后应是新导出内容: %q", raw)
+	}
+}
+
+// TestCmdMemoryImportBrokenStore 库侧失败也要有回执(不静默"导入完成")。
+func TestCmdMemoryImportBrokenStore(t *testing.T) {
+	h := memHost(t)
+	// 让记忆库路径被同名文件占着:Open 失败
+	dbPath := memostore.Path()
+	if err := os.MkdirAll(filepath.Dir(dbPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dbPath, []byte("not a db"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f := filepath.Join(t.TempDir(), "sync.ndjson")
+	if err := os.WriteFile(f, []byte(`{"kind":"note","note":{"project":"p","kind":"decision","state":"accepted","text":"x","created_at":1,"updated_at":2}}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.cmdMemory([]string{"import", f}); err == nil {
+		t.Fatal("库打不开时应报错")
 	}
 }
