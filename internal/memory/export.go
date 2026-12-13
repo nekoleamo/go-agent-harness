@@ -148,11 +148,18 @@ func guardExportPath(path string) error {
 }
 
 // underDir p 是否在 dir 之下(含 dir 自身)。
+//
+// **大小写折叠**(2026-12-13 审查):APFS / NTFS 默认不区分大小写,而 filepath.Abs+Rel
+// 是纯字符串比较 —— `$GAH_HOME/memory/../MEMORY/user.md` 会被判成"数据根外"放行,
+// 写下去真的 user.md 就没了(两个发行平台都在矩阵内)。折叠只会让拒绝面变大(在大小写
+// 敏感的文件系统上多拒一个同名异写目录),这个方向是安全的。
 func underDir(p, dir string) bool {
-	if p == dir {
+	lp := strings.ToLower(filepath.Clean(p))
+	ld := strings.ToLower(filepath.Clean(dir))
+	if lp == ld {
 		return true
 	}
-	rel, err := filepath.Rel(dir, p)
+	rel, err := filepath.Rel(ld, lp)
 	if err != nil {
 		return false
 	}

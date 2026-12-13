@@ -140,6 +140,12 @@ func TestWriteExportGuards(t *testing.T) {
 			t.Fatalf("%s 应被拒(ErrExportPathProtected),得到 %v", bad, err)
 		}
 	}
+	// 大小写变体也不行:APFS/NTFS 不区分大小写,`memory/../MEMORY/user.md` 在盘上就是
+	// 同一个文件 —— 纯字符串比较会把它判成"数据根外"放行并真的盖掉事实源。
+	caseTrick := filepath.Join(Dir(), "..", "MEMORY", "user.md")
+	if _, err := WriteExport(caseTrick, ExportWriteOptions{Overwrite: true}); !errors.Is(err, ErrExportPathProtected) {
+		t.Fatalf("大小写变体 %s 也应被拒,得到 %v", caseTrick, err)
+	}
 	// 数据根内的 exports/ 仍然放行(默认落点的地盘)
 	if _, err := WriteExport(filepath.Join(Dir(), "exports", "ok.md"), ExportWriteOptions{}); err != nil {
 		t.Fatalf("exports/ 下应放行: %v", err)
