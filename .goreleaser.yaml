@@ -25,6 +25,10 @@ archives:
       # 2026-10-01:DESIGN.md 已改为**本地文档不入库**(.gitignore)—— 留着这一行会让
       # 发版时找不到文件而直接失败。它只是随包附带的说明文档,不入包不影响任何功能。
       - README.md
+      # 2026-12-13:教程正文搬出 README(README 只留定位与特色)。命令行人拿到 tar.gz 时
+      # 也是**离线**的 —— 不把 GUIDE 打进去,包里就只剩「这是什么」而没有「怎么用」。
+      - docs/GUIDE.md
+      - docs/GUIDE_EN.md
       - LICENSE
 checksum:
   name_template: checksums.txt

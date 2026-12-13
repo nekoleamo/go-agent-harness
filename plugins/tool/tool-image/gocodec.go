@@ -8,7 +8,7 @@
 //	K2 大图内存:48MP ≈ 200 MB RGBA,Go 不能边解边降采样 ⇒ 硬上限 30MP / 长边 8000,
 //	   超限**显式报错**并给出路(缩小后重试 / 宿主原生实现可降采样)。
 //	K3 动画/多图:动画 GIF/APNG 取首帧并在结果里说明;多页 TIFF 取第一页。
-//	K4 色彩与隐私:纯 Go 无 ICC 转换(Display P3 会偏色,写进工具描述与 README);
+//	K4 色彩与隐私:纯 Go 无 ICC 转换(Display P3 会偏色,写进工具描述与 docs/GUIDE.md);
 //	   输出**默认不写任何元数据** ⇒ GPS 等隐私字段默认剥离(要保留须显式 keep_metadata)。
 package toolimage
 

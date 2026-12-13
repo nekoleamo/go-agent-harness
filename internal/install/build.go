@@ -111,7 +111,7 @@ func defaultBuildCmd(binary string) string {
 func buildPlugin(dir, buildCmd, binary string) (buildResult, error) {
 	var res buildResult
 	// 必须用 **解析出来的** POSIX shell,不能裸 "sh":Windows 上 Git for Windows 默认只把
-	// …\Git\cmd(git.exe)加进 PATH,sh.exe 在 …\Git\bin —— 即使满足 README 的 Windows
+	// …\Git\cmd(git.exe)加进 PATH,sh.exe 在 …\Git\bin —— 即使满足 docs/GUIDE.md 的 Windows
 	// 前置条件,exec.LookPath("sh") 仍会失败(而 macOS/Linux 恒有 /bin/sh,本地永远绿)。
 	sh, serr := sdk.ResolvePOSIXShell()
 	if serr != nil {

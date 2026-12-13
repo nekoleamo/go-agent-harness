@@ -60,7 +60,7 @@ var sandboxExec = "/usr/bin/sandbox-exec"
 
 // credentialReadDenyDirs 内核层读拒绝的目录(已解析真实路径;开关关闭 = nil)。
 //
-// 为何是跨平台变量而只有 darwin 消费:名单与开关是**跨平台契约**(README 环境变量表),
+// 为何是跨平台变量而只有 darwin 消费:名单与开关是**跨平台契约**(docs/GUIDE.md 环境变量表),
 // 且测试文件在所有平台都要能编译;Linux 分支无等价能力的具体原因见 kernelsandbox/linux.go。
 //
 // 只拒**目录**(sdk.CredentialHomeDirs + $GAH_HOME/config),不拒 .npmrc/.netrc 之类凭据文件:
