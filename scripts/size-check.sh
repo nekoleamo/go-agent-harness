@@ -86,6 +86,12 @@ set -euo pipefail
 #   gz 12.65→14.79(modernc.org/sqlite + retrieve 闭包)。抬门与增长**同一批落地**,
 #   不存在"门先松了 5 MiB、增长还没来"的窗口;剩余余量(amd64 34.66/16.11)只剩 ~0.3 MiB,
 #   下一批若要再长体积,必须先执行登记的降体路径(engine 子集裁剪 / embed 分层加载)。
+#   2026-12-13 **未抬门,按登记路径降体**（发版 CI 首次在 amd64 上量出破门）:
+#     darwin/amd64 36.45 / windows/amd64 36.56 > 35。做的是「embed 分档」的同类动作 ——
+#     **session_search 回宿主**：它此前由 extplugins/tool-kit 提供,而那个外部二进制为此把
+#     整个内嵌记忆引擎（modernc sqlite + 召回闭包）又链了一遍;宿主本来就链了同一套（内嵌双轨）。
+#     实测 embed 5.86 → 4.04 MiB,四目标全部回门内（amd64 34.63/34.74,gz 16.02/16.14）。
+#     余量仍薄（win/amd64 只剩 0.26 MiB）:下次再长体积先看 embed 归因,别抬门。
 MAX_BIN_MIB="${GAH_SIZE_MAX_BIN_MIB:-35}"
 MAX_GZ_MIB="${GAH_SIZE_MAX_GZ_MIB:-18}"
 ALL=0

@@ -16,7 +16,6 @@ import (
 	bridge "github.com/nekoleamo/go-agent-harness/plugins/host/host-bridge"
 	"github.com/nekoleamo/go-agent-harness/plugins/tool/tool-files"
 	"github.com/nekoleamo/go-agent-harness/plugins/tool/tool-memory"
-	"github.com/nekoleamo/go-agent-harness/plugins/tool/tool-session-search"
 	"github.com/nekoleamo/go-agent-harness/plugins/tool/tool-shell"
 	"github.com/nekoleamo/go-agent-harness/plugins/tool/tool-todo"
 	"github.com/nekoleamo/go-agent-harness/plugins/tool/tool-web"
@@ -50,9 +49,8 @@ func runBasic() {
 	// M6.14/第八十五批:provider 取生效配置(env GAH_SEARCH_PROVIDER > 搜索配置文件,缺省 anysearch);
 	// 未知名不拖垮本插件(shell/文件/记忆/todo 在同进程)。
 	tools["web_search"] = toolweb.NewSearchToolFromEnv(nil)
-	tools["memory"] = toolmemory.NewTool()                // M10:跨会话操作记忆
-	tools["todo"] = tooltodo.NewTool()                    // M8:任务清单(4 状态机/blockedBy)
-	tools["session_search"] = toolsessionsearch.NewTool() // S-P2-5:跨会话检索(只读)
+	tools["memory"] = toolmemory.NewTool() // M10:跨会话操作记忆
+	tools["todo"] = tooltodo.NewTool()     // M8:任务清单(4 状态机/blockedBy)
 	// 能力自报(2026-09-27 审计 A3/A6):本插件是 **shell 提供者**。
 	// 宿主会整体包装本进程(in-process 直写因此进内核层);本插件内部的 shell/pty 再施加时由
 	// MarkerEnv 自动跳过(不可嵌套由标记解决,不再需要宿主豁免) —— 见 internal/kernelsandbox。

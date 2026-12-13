@@ -172,7 +172,8 @@ var All = map[string]Def{
 	"tool-session-search": {Factory: func() sdk.Plugin { return &toolsessionsearch.Plugin{} }, Manifest: &sdk.Manifest{
 		ID: "tool-session-search", Type: "tool", APIVersion: ">=1.0,<2.0",
 		// S-P2-5:跨会话检索(session_search)。只读会话账本,不建索引、不写盘。
-		// 与 tool-todo 同模式:内嵌实现默认停用(enabled: false),由 extplugins/tool-basic 提供。
+		// **2026-12-13 起默认由宿主提供**(样板 enabled: true):外部 tool-kit 提供它要多链一份
+		// 内嵌记忆引擎(压缩后 ~1.8 MiB),而宿主侧本就是同一实现、同一个库。
 		Requires: []string{"ctx.tools"}}, Bundle: "base", Manage: "external"},
 	"mcp-bridge": {Factory: func() sdk.Plugin { return &mcpbridge.Plugin{} }, Manifest: &sdk.Manifest{
 		ID: "mcp-bridge", Type: "host", APIVersion: ">=1.0,<2.0",
