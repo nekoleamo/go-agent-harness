@@ -164,6 +164,11 @@ SKIP="${GAH_COVER_SKIP:-0}"             # 1 = 只测(不校验),用于基线测�
 #   定在 76(棘轮只许上调,不收"漂亮但算不出来"的数)。2026-11-01 查明那 7pp 差额是**测量工具链**
 #   造成的(见上「测量工具链」),钉住 go.mod 的版本后门里能看到 82.1%(与 CI 一致);
 #   下限保守留在 76,不按新尺子重定基(下批有需要再上调)。
+#   plugins/host/host-docview/extract(2026-12-13 补登记):P5a 把 5346 行抽取实现搬进本包后,
+#   继承的 9 个用例仍留在父包经 Service 间接跑 —— `go test` 不给依赖包插桩,父包跑得再多
+#   也不算到本包(当时实测 2.8%),而棘轮只挂在父包 72 上,等于这一包无人看守。本批补了
+#   本包直测(表抽取/多表/错误面,实测 24.2%),下限按旧口径留 6pp 余量取 18 ——
+#   不是"漂亮值",是"回退会被逮住"的底线;要往上抬得先补 docx/xlsx 的其他抽取分支。
 read -r -d '' MINS <<'EOF'
 core/event 90
 core/ctx 60
@@ -205,6 +210,7 @@ plugins/host/host-commands 76
 plugins/host/host-confirm-fusion 76
 plugins/host/host-cwd-sessions 87.4
 plugins/host/host-docview 72
+plugins/host/host-docview/extract 18
 plugins/host/host-docview/pdfium 20
 plugins/host/host-fanout 80
 plugins/host/host-internal-commands 93
