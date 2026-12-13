@@ -273,20 +273,68 @@ wait_ci() {
 }
 
 # ───────────────────────────── tag ─────────────────────────────
-# presetUpgradeNote 发版说明里的「预置内容升级提示」
+# presetUpgradeNote [上个 tag] 发版说明里的「预置内容升级提示」。
 #
-# 为什么要脚本打印:预置角色的内容修订**到不了老用户**(目录存在就整体跳过,见
-# docs/PRESET_SKILLS.md §6);而 .goreleaser 关了 changelog、Release 正文只取 commit 标题 ——
-# 没有承载点时,升级用户永远不会知道「删掉角色目录再重启」这一步(2026-12-13 审查)。
-# 本块请**随 seed 内容变更同步**(受影响角色清单来自 docs/PRESET_SKILLS.md §6,那份不入库)。
+# 为什么要脚本打印:预置角色的内容修订**到不了老用户**(EnsureRoles 对已存在的角色目录
+# SkipDir,见 docs/PRESET_SKILLS.md §6);而 .goreleaser 关了 changelog、Release 正文只取
+# commit 标题 —— 没有承载点时,升级用户永远不会知道该怎么办(2026-12-13 审查)。
+#
+# **清单不手写,按 git 派生**(2026-12-13 再审):手写清单一提交就漂 —— office-admin 是
+# 新增角色(上个 tag 里没有目录),按 §6 的口径"升级即落地",根本不该出现在重放名单里。
+# 这里分三类:
+#   ① 目录已存在 + 非域包文件(role.yaml/AGENTS.md/skills)有变 → 必须重放;
+#   ② 目录已存在 + 只改了 templates/recipes/ → **拷文件即可**(listAssets 运行时 ReadDir、
+#      RoleSpec 装载时现填索引,所以域包不需要重放);
+#   ③ 上个 tag 里没有这个目录 → 新增角色,升级即落地。
 presetUpgradeNote() {
+  local base="${1:-}"
   say ""
   say "---- 发版说明要带的一段(粘进 Release 正文与 Gitee 镜像说明) ----"
-  say "预置角色内容有更新,但**升级用户默认拿不到**:角色目录已存在时整体跳过。"
-  say "受影响角色:finance / coding-master / tech-writer / office-admin"
-  say "两步(用户侧可完成):桌面端「设置 → 角色」删掉该角色(进 .trash,可恢复)→ 重启 gah。"
-  say "原因:templates/ recipes/ 是磁盘派生索引、不在 role.yaml 里声明 —— 必须整目录重放,只拷文件不会挂上。"
-  say "详:docs/PRESET_SKILLS.md §6(不入库);必要时同步本块与那份清单。"
+  if [ -z "$base" ]; then
+    say "取不到上个 tag(首个版本?):预置角色若有内容变更,清单请对照 docs/PRESET_SKILLS.md §6 人工核对。"
+    say "-----------------------------------------------------------"
+    return 0
+  fi
+  local r files joined
+  local -a replay=() copyonly=() added=()
+  while IFS= read -r r; do
+    [ -n "$r" ] || continue
+    if ! git cat-file -e "${base}:internal/embed/seed/roles/${r}" 2>/dev/null; then
+      added+=("$r")
+      continue
+    fi
+    files="$(git diff --name-only "${base}"..HEAD -- "internal/embed/seed/roles/${r}")"
+    if printf '%s\n' "$files" | grep -vE '/(templates|recipes)/' | grep -q .; then
+      replay+=("$r")
+    else
+      copyonly+=("$r")
+    fi
+  done < <(git diff --name-only "${base}"..HEAD -- internal/embed/seed/roles | awk -F/ 'NF>=6 {print $5}' | sort -u)
+
+  if [ ${#replay[@]} -eq 0 ] && [ ${#copyonly[@]} -eq 0 ] && [ ${#added[@]} -eq 0 ]; then
+    say "自 ${base} 以来没有预置角色内容变更。"
+    say "-----------------------------------------------------------"
+    return 0
+  fi
+  say "预置角色内容有更新。**升级用户默认拿不到旧目录里的新内容**:EnsureRoles 对已存在的角色目录整体跳过。"
+  if [ ${#replay[@]} -gt 0 ]; then
+    joined="$(IFS=', '; echo "${replay[*]}")"
+    say "- 需要**重放**的既有角色(role.yaml / AGENTS.md / skills 有变,只拷域包不够):${joined}"
+    say "  两步:桌面端「设置 → 角色」删掉该角色(进 .trash,可恢复)→ 重启 gah。"
+    say "  ⚠ 删目录会一并带走你自己改过的 role.yaml / AGENTS.md:先备份再删。从 .trash 恢复"
+    say "    与拿到新版 role.yaml 二者不可兼得 —— 要保留自己的改动,就照新版 role.yaml 手工合并。"
+  fi
+  if [ ${#copyonly[@]} -gt 0 ]; then
+    joined="$(IFS=', '; echo "${copyonly[*]}")"
+    say "- 只需**拷文件**的既有角色(本次只改了 templates/ recipes/):${joined}"
+    say "  域包按目录现扫、装载时填索引 —— 把新版 templates/ recipes/ 拷进数据根下对应角色目录即可,"
+    say "  不需要删角色,也不必重启(下一轮装配后生效)。"
+  fi
+  if [ ${#added[@]} -gt 0 ]; then
+    joined="$(IFS=', '; echo "${added[*]}")"
+    say "- 新增角色(上个 tag 里没有这个目录,升级即落地,不用动):${joined}"
+  fi
+  say "详:仓库内 docs/PRESET_SKILLS.md §6(与本块同批更新)。"
   say "-----------------------------------------------------------"
 }
 
@@ -312,7 +360,8 @@ do_tag() {
     || die "master 的 CI 还没绿(status=$status conclusion=$conclusion)。**tag 一推产物就公开** —— 先跑 release.sh wait"
 
   # 两种路径都打:这段是要人手粘进 Release 正文的,打一次在 dry-run 里就能拿去用。
-  presetUpgradeNote
+  # 清单按「上个 tag..HEAD」派生(不手写 —— 手写的清单一次提交就漂)。
+  presetUpgradeNote "$(git describe --tags --abbrev=0 2>/dev/null || true)"
   if [ "$YES" != 1 ]; then
     say "将执行:"
     say "  git tag $TAG"

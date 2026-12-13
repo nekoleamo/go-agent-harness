@@ -100,17 +100,17 @@
 - **预置内容的修订到不了老用户**：角色目录已存在时整体跳过（不覆盖用户改过的
   `AGENTS.md`/`role.yaml`）。刻意不选「覆盖 role.yaml」或「只追加技能文件」
   （后者文件到了但没挂载，更费解）。
-- **要拿到新预置内容的可靠路径（两步，用户侧可完成）**：桌面端「设置 → 角色」删掉该角色
-  （删除进 `.trash`，可恢复）→ 重启 `gah`。重启时 `EnsureRoles` 发现目录不存在就按当前
-  内嵌内容重放。**注意域包不在 role.yaml 里声明**（`templates/`/`recipes/` 是磁盘派生索引），
-  所以补齐 domain 包必须整目录重放，不能只拷文件。
-- **本轮受影响的既有角色（发版说明必须点名）**：`finance`（+`tie-out.star` 三表勾稽 /
-  `diff-two-tables.star` 两表对账、3 份样板、`tools_exclude`）、`coding-master`
-  （+`review-scan.star`、1 份样板、`tools_exclude`）、`tech-writer`（+`outline.star`、
-  1 份样板、`tools_exclude`）。**升级用户不重放就看不到这些**，而 `finance` 那套正是 P3 的
-  交付物 —— 发版说明与本文件都必须写清，否则会被当成「配方丢了」的 bug 报回来。
-- 新角色（目录不存在）不受这条影响：升级即落地（例：`office-admin`/行政）。
-- **这段清单与 `scripts/release.sh` 的 `presetUpgradeNote()` 是同一份口径**（2026-12-13）：
-  发版时 `release.sh tag` 会把它打出来供人粘进 Release 正文 —— 两份要同批更新，
-  否则「脚本说 A、文档说 B」会让升级用户按错清单重放。
+- **域包不需要重放**（2026-12-13 订正，此前写反了）：`templates/`、`recipes/` 是**运行时**按目录
+  现扫的（`internal/roles/assets.go` 的 `listAssets` 走 `os.ReadDir`，`RoleSpec` 装载时现填索引），
+  所以把新文件拷进既有角色目录就会被挂上，不碰 `role.yaml` 也能生效。
+- **需要重放的是 `role.yaml` / `AGENTS.md` / `skills/` 的变更**：`EnsureRoles` 对**已存在**的角色
+  目录 `SkipDir`，这三类文件改了就只有删目录重放一条路。两步（用户侧可完成）：桌面端
+  「设置 → 角色」删掉该角色（进 `.trash`，可恢复）→ 重启 `gah`。
+  ⚠ **删目录会一并带走用户自己改过的 `role.yaml` / `AGENTS.md`**：先备份；从 `.trash` 恢复
+  与拿到新版 `role.yaml` 二者不可兼得，要保留自己的改动就照新版手工合并。
+- 新角色（目录不存在）不受这条影响：升级即落地。
+- **受影响清单不手写**：`scripts/release.sh` 的 `presetUpgradeNote()` 在 `release.sh tag` 时按
+  `git diff <上个 tag>..HEAD -- internal/embed/seed/roles` **派生**，并分三类 ——
+  ① 需重放（非域包文件有变）② 只需拷文件（只改了 `templates/`/`recipes/`）③ 新增（上个 tag
+  没有该目录）。本文只描述规则，不维护名单；要核对就看去 tag 时的那段输出。
 - 预置技能**不进共享库默认池**：它们只在挂了对应角色时可见。
