@@ -947,7 +947,7 @@ func TestBlockTextNamesOnlyVisibleTools(t *testing.T) {
 	h := newHarness(t, false)
 	if _, err := h.svc.Create(sdk.RoleSpec{
 		ID:           "reader",
-		ToolsExclude: []string{"read_role", "read_recipe"},
+		ToolsExclude: []string{"read_role", "read_recipe", "workflow"},
 	}, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -971,7 +971,8 @@ func TestBlockTextNamesOnlyVisibleTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	txt := h.svc.BlockText()
-	for _, hidden := range []string{"read_role", "read_recipe"} {
+	// workflow 也排除:它是真实工具,同样能被排掉(2026-12-13 再审追的一条)
+	for _, hidden := range []string{"read_role", "read_recipe", "workflow"} {
 		if strings.Contains(txt, hidden) {
 			t.Fatalf("提示指名了被 tools_exclude 排掉的工具 %q:\n%s", hidden, txt)
 		}
@@ -993,13 +994,20 @@ func TestBlockTextNamesOnlyVisibleTools(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(roles.TemplatesPath("plain"), "a.md"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// 对照组的配方也补一份:workflow 那半句只在有配方时出现
+	if err := os.MkdirAll(roles.RecipesPath("plain"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(roles.RecipesPath("plain"), "r.star"), []byte("result = 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := h.svc.Reload(); err != nil {
 		t.Fatal(err)
 	}
 	if err := h.svc.Use("plain"); err != nil {
 		t.Fatal(err)
 	}
-	if txt := h.svc.BlockText(); !strings.Contains(txt, "read_role") {
-		t.Fatalf("未排除时应继续点名 read_role:\n%s", txt)
+	if txt := h.svc.BlockText(); !strings.Contains(txt, "read_role") || !strings.Contains(txt, "workflow") {
+		t.Fatalf("未排除时应继续点名 read_role / workflow:\n%s", txt)
 	}
 }

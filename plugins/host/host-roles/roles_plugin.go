@@ -496,9 +496,14 @@ func (s *Service) BlockText() string {
 	if len(spec.Recipes) > 0 || len(spec.Templates) > 0 {
 		sb.WriteString("\n领域包:")
 		if len(spec.Recipes) > 0 {
-			how := "先用 read_recipe 取全文,再用 workflow 工具跑"
+			how := "先用 read_recipe 取全文"
 			if !s.toolVisibleFor(active, "read_recipe") {
-				how = "目录 " + roles.RecipesPath(spec.ID) + ",用文件工具读,再用 workflow 工具跑"
+				how = "目录 " + roles.RecipesPath(spec.ID) + ",用文件工具读"
+			}
+			// workflow 也是真实工具、也能被 tools_exclude 排掉(2026-12-13 再审):看不见就不提 ——
+			// 否则就是同一个缺陷换个名字(教模型去调一个 schema 里不存在的工具)。
+			if s.toolVisibleFor(active, "workflow") {
+				how += ",再用 workflow 工具跑"
 			}
 			sb.WriteString("\n- 配方 " + strconv.Itoa(len(spec.Recipes)) + " 个(" + how + "):" +
 				strings.Join(topN(spec.Recipes, 12), ", "))
