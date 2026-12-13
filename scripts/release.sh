@@ -273,6 +273,23 @@ wait_ci() {
 }
 
 # ───────────────────────────── tag ─────────────────────────────
+# presetUpgradeNote 发版说明里的「预置内容升级提示」
+#
+# 为什么要脚本打印:预置角色的内容修订**到不了老用户**(目录存在就整体跳过,见
+# docs/PRESET_SKILLS.md §6);而 .goreleaser 关了 changelog、Release 正文只取 commit 标题 ——
+# 没有承载点时,升级用户永远不会知道「删掉角色目录再重启」这一步(2026-12-13 审查)。
+# 本块请**随 seed 内容变更同步**(受影响角色清单来自 docs/PRESET_SKILLS.md §6,那份不入库)。
+presetUpgradeNote() {
+  say ""
+  say "---- 发版说明要带的一段(粘进 Release 正文与 Gitee 镜像说明) ----"
+  say "预置角色内容有更新,但**升级用户默认拿不到**:角色目录已存在时整体跳过。"
+  say "受影响角色:finance / coding-master / tech-writer / office-admin"
+  say "两步(用户侧可完成):桌面端「设置 → 角色」删掉该角色(进 .trash,可恢复)→ 重启 gah。"
+  say "原因:templates/ recipes/ 是磁盘派生索引、不在 role.yaml 里声明 —— 必须整目录重放,只拷文件不会挂上。"
+  say "详:docs/PRESET_SKILLS.md §6(不入库);必要时同步本块与那份清单。"
+  say "-----------------------------------------------------------"
+}
+
 # 默认**只打印将执行的命令**;`--yes` 才真推。tag 一旦推出,产物即公开。
 do_tag() {
   [ -n "$TAG" ] || die "用法:release.sh tag <vX.Y.Z> --yes"
@@ -294,6 +311,8 @@ do_tag() {
   [ "$status" = completed ] && [ "$conclusion" = success ] \
     || die "master 的 CI 还没绿(status=$status conclusion=$conclusion)。**tag 一推产物就公开** —— 先跑 release.sh wait"
 
+  # 两种路径都打:这段是要人手粘进 Release 正文的,打一次在 dry-run 里就能拿去用。
+  presetUpgradeNote
   if [ "$YES" != 1 ]; then
     say "将执行:"
     say "  git tag $TAG"
