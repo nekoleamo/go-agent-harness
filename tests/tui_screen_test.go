@@ -539,6 +539,38 @@ func (s *tuiSess) waitScreenGone(sub string, d time.Duration) bool {
 	return !s.scr.contains(sub)
 }
 
+// waitRawSlow 负载容错的 waitRaw:一窗没等到时,若原始流**还在增长**(说明进程没死、
+// 只是被调度挤了),再给一窗;流不动了才判"真没有"。
+//
+// 为什么需要它:`go test ./...` 并行时 pty 进程会被挤,固定单窗(甚至固定 sleep)会假阴 ——
+// 2026-12-13 实测 TestTUIAcceptTwoQuestionsStack 在全仓并行下 2/2 红、单跑绿。
+func (s *tuiSess) waitRawSlow(sub string, d time.Duration) bool {
+	if s.waitRaw(sub, d) {
+		return true
+	}
+	n := len(s.rawText())
+	time.Sleep(600 * time.Millisecond)
+	if len(s.rawText()) == n {
+		return false // 流不动了:不是慢
+	}
+	s.t.Logf("诊断:等 %q 一窗未命中但输出仍在增长(负载慢),再等一窗", sub)
+	return s.waitRaw(sub, d)
+}
+
+// waitIdleSlow waitIdle 的负载容错版:同样按"流是否还在长"决定再等一窗。
+func (s *tuiSess) waitIdleSlow(t *testing.T, d time.Duration) bool {
+	if s.waitIdle(t, d) {
+		return true
+	}
+	n := len(s.rawText())
+	time.Sleep(600 * time.Millisecond)
+	if len(s.rawText()) == n {
+		return false
+	}
+	t.Logf("诊断:等空闲一窗未命中但输出仍在增长(负载慢),再等一窗")
+	return s.waitIdle(t, d)
+}
+
 // waitIdle 轮询到"回合结束"(状态栏最下方那段含 空闲 而非 思考中/执行工具)。
 //
 // 判据做过两次折行修正(2026-09-28 是状态栏待答段、2026-11-03 是本函数):窄 pty 的

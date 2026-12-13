@@ -6,6 +6,7 @@ package tests
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -51,20 +52,29 @@ func TestTUIAcceptTwoQuestionsStack(t *testing.T) {
 		t.Logf("诊断:待答段未在屏幕格子里成形(折行/差分重绘,不作断言)")
 	}
 
-	// 逐问作答(栈序:栈首 = 最早到达)。两问都答完 → 回合收尾,证明第一问作答后第二问被接上。
-	for i := 0; i < 2; i++ {
+	// 逐问作答(栈序:栈首 = 最早到达)。
+	// 不用固定 sleep(全仓并行时 1200ms 不够 —— 2026-12-13 实测该用例 2/2 红、单跑绿):
+	// 按命令自己的回执推进 —— 每发一次 `/answer 1` 等原始流里「已作答」条数 +1。
+	for i := 1; i <= 2; i++ {
+		before := strings.Count(s.rawText(), "已作答")
 		s.send("/answer 1\r")
-		time.Sleep(1200 * time.Millisecond)
+		deadline := time.Now().Add(30 * time.Second)
+		for time.Now().Before(deadline) && strings.Count(s.rawText(), "已作答") <= before {
+			time.Sleep(80 * time.Millisecond)
+		}
+		if got := strings.Count(s.rawText(), "已作答"); got <= before {
+			t.Fatalf("第 %d 次作答未被受理(原始流无新回执);尾段 %q", i, stripANSI(tailS(s.rawText(), 500)))
+		}
 	}
-	if !s.waitRaw("两问都已作答", 60*time.Second) {
+	if !s.waitRawSlow("两问都已作答", 60*time.Second) {
 		t.Fatalf("条目 16:两问答完后回合未收尾(第二问未被接上);尾段 %q", stripANSI(tailS(s.rawText(), 500)))
 	}
-	if !s.waitIdle(t, 30*time.Second) {
+	if !s.waitIdleSlow(t, 30*time.Second) {
 		t.Errorf("条目 16:作答后回合未回到空闲")
 	}
 	// 待答段消失的**实时**判据:命令面读数(状态栏旧帧会留残影,不能拿屏幕 Contains 判消失)
 	s.send("/answer\r")
-	if !s.waitRaw("当前没有待答提问", 15*time.Second) {
+	if !s.waitRawSlow("当前没有待答提问", 15*time.Second) {
 		t.Errorf("条目 16:答完后待答栈未清空")
 	}
 }
