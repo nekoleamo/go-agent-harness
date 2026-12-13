@@ -207,7 +207,7 @@ index (results are no longer truncated by a scan budget: `truncated` is always f
 | `memory` · `todo` · `auto_plan` · `session_search` | cross-session memory / todos / plan mode / past-session search |
 | `schedule` | schedule management (**disabled by default**: the host-schedule plugin is not assembled, so the `/schedule` command and the settings section disappear with it; to re-enable, add a project bundle patch setting `enabled: true` on host-schedule and tool-schedule) |
 | `subagent` | subagent delegation; `isolate="worktree"` runs it in a managed git worktree |
-| `list_skills` / `read_skill` · `list_roles` / `read_role` | skills and roles (roles are read-only; writes go through `/role` and the panel) |
+| `list_skills` / `read_skill` · `list_roles` / `read_role` / `read_recipe` | skills and roles (roles are read-only; writes go through `/role` and the panel; `read_recipe` reads a domain-pack recipe on demand and never names tools that are hidden from the role) |
 | `mcp_<server>_<tool>` · `mcp_search` / `mcp_call` | MCP tools (direct mode / on-demand search mode) |
 | `ask_user_question` | structured questions: single question, or a **multi-question sheet** (tab bar / confirm page / "chat about this"; Web overlay, TUI bottom panel via `/answer`) |
 

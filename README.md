@@ -206,7 +206,7 @@ gah doc <path> [--json|--md|--text] [--page N] [--sheet S] [--tree] [--depth N]
 | `memory` · `todo` · `auto_plan` · `session_search` | 跨会话记忆 / 待办 / 规划模式 / 历史会话检索 |
 | `schedule` | 定时计划管理(**默认停用**:宿主插件 host-schedule 不装配,/schedule 命令与设置段随之消失;重开 = 项目 bundle patch 给 host-schedule 与 tool-schedule 置 enabled: true) |
 | `subagent` | 子代理委派;`isolate="worktree"` 隔离到受管 git worktree |
-| `list_skills` / `read_skill` · `list_roles` / `read_role` | 技能与角色(角色只读,写走 `/role` 与面板) |
+| `list_skills` / `read_skill` · `list_roles` / `read_role` / `read_recipe` | 技能与角色(角色只读,写走 `/role` 与面板;`read_recipe` 按需读领域包配方,不点名不可见的工具) |
 | `mcp_<server>_<工具>` · `mcp_search` / `mcp_call` | MCP 工具(direct 模式 / search 按需检索) |
 | `ask_user_question` | 结构化提问:单题弹层,**整卷**(多题 tab 栏/确认页/「聊聊这个」;Web 弹层,TUI 底部面板 `/answer`) |
 

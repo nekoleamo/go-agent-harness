@@ -206,8 +206,11 @@ preflight() {
     GOWORK=off CGO_ENABLED=0 go build -o /tmp/gah-desktop-mygo-preflight . || die "桌面壳(mygo)构建红"
   )
 
-  step "preflight · 体积门"
-  bash scripts/size-check.sh || die "体积门红"
+  step "preflight · 体积门(四目标)"
+  # **必须 --all**:本机是 darwin/arm64,只量它会漏掉 amd64 —— 2026-12-13 发 v0.11.0 就是这么
+  # 漏的(preflight 绿、推上去 CI 红:darwin/amd64 36.45 / windows/amd64 36.56 > 35,而 arm64
+  # 34.02 一直绿)。体积门的口径是「四个目标都在门内」,不是「我这台机器在门内」。
+  bash scripts/size-check.sh --all || die "体积门红"
 
   step "preflight · 交叉编译矩阵(darwin/windows × amd64/arm64)"
   local t
@@ -219,7 +222,7 @@ preflight() {
 }
 
 # ───────────────────────────── wait ─────────────────────────────
-# 等 master 上**当前提交**的 CI 五 job 全绿。v0.5.0/v0.5.1 就是漏了这一步。
+# 等 master 上**当前提交**的 CI 三 job(test / test-windows / test-windows-arm64)全绿。v0.5.0/v0.5.1 就是漏了这一步。
 wait_ci() {
   need_cmd gh
   local sha; sha="$(git rev-parse HEAD)"
