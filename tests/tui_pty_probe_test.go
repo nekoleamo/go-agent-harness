@@ -123,6 +123,49 @@ func drainUntil(out chan string, d time.Duration, conds ...string) (string, bool
 	}
 }
 
+// quitTUI 双 Ctrl+C 退出的**确定性**序列(2026-12-13)。
+//
+// 以前是「写一次 0x03 → 死等 300ms → 再写一次 → 3s 内等退出」:固定间隔在负载下会与
+// TUI 的读取赛跑(第一次还没被读到,第二次就到了),3s 也可能不够 —— 本机撞过一次
+// TestTUIProbeRealHome 偶发「退出卡死」(stash 掉本批改动后同样红,属既有抖动)。
+// 现在按 TUI 自己给出的信号推进:等输入行画出「再按一次」再发第二次(武装窗口只有 2s,
+// 看见提示就是窗口起点);进程没退就整组重发,最多 3 轮,仍不退才算真卡死。
+func quitTUI(t *testing.T, ptmx *os.File, cmd *exec.Cmd, out chan string) {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	exited := func(d time.Duration) bool {
+		select {
+		case <-done:
+			return true
+		case <-time.After(d):
+			return false
+		}
+	}
+	var seen strings.Builder
+	for round := 0; round < 3; round++ {
+		if exited(0) {
+			return
+		}
+		if _, err := ptmx.Write([]byte{0x03}); err != nil {
+			break
+		}
+		txt, armed := drainUntil(out, 1500*time.Millisecond, "再按一次")
+		seen.WriteString(txt)
+		if !armed {
+			continue // 这一轮没吃到(可能上一轮武装已超时解除):重发
+		}
+		if _, err := ptmx.Write([]byte{0x03}); err != nil {
+			break
+		}
+		if exited(3 * time.Second) {
+			return
+		}
+	}
+	_ = cmd.Process.Kill()
+	t.Fatalf("双 Ctrl+C 未退出(退出卡死复现);尾段: %q", tailS(seen.String(), 600))
+}
+
 // TestTUIProbe 首次输入 + 退出链 + 输出检查。
 func TestTUIProbe(t *testing.T) {
 	bin := buildGahCurrent(t) // 当前源码构建(2026-09-08:统一探针二进制防仓库根旧二进制漂移)
@@ -159,19 +202,8 @@ func TestTUIProbe(t *testing.T) {
 		}
 	}
 
-	// 3) 双击 Ctrl+C:两次间隔 300ms → 应触发 quit(进程退出 ≤3s)
-	ptmx.Write([]byte{0x03})
-	drain(out, 300*time.Millisecond)
-	ptmx.Write([]byte{0x03})
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
-	select {
-	case <-done:
-		t.Log("双击 Ctrl+C 正常退出 ✓")
-	case <-time.After(3 * time.Second):
-		_ = cmd.Process.Kill()
-		t.Fatal("双击 Ctrl+C 3s 未退出:退出卡死复现")
-	}
+	quitTUI(t, ptmx, cmd, out)
+	t.Log("双击 Ctrl+C 正常退出 ✓")
 }
 
 // TestTUIProbeNonTTY 非 TTY 启动:stdin/stdout 均为 pipe → 期望 gah 立即降级退出,
@@ -261,19 +293,8 @@ func TestTUIProbeRealHome(t *testing.T) {
 		t.Fatalf("首输入 10s 无响应(死机);尾段: %q", firstN(tailS(got, 600), 600))
 	}
 
-	// 退出链:双击 Ctrl+C
-	ptmx.Write([]byte{0x03})
-	drain(out, 300*time.Millisecond)
-	ptmx.Write([]byte{0x03})
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
-	select {
-	case <-done:
-		t.Log("真实数据下退出正常 ✓")
-	case <-time.After(3 * time.Second):
-		_ = cmd.Process.Kill()
-		t.Fatal("真实数据下退出卡死复现")
-	}
+	quitTUI(t, ptmx, cmd, out)
+	t.Log("真实数据下退出正常 ✓")
 }
 
 // tailS 取字符串尾部 n 个 rune。
@@ -342,19 +363,8 @@ func TestTUIProbeScrollbarAndArrow(t *testing.T) {
 		t.Fatalf("第二次 PgUp 无渲染响应")
 	}
 
-	// 退出
-	ptmx.Write([]byte{0x03})
-	drain(out, 300*time.Millisecond)
-	ptmx.Write([]byte{0x03})
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
-	select {
-	case <-done:
-		t.Log("探针退出正常 ✓")
-	case <-time.After(3 * time.Second):
-		_ = cmd.Process.Kill()
-		t.Fatal("退出卡死")
-	}
+	quitTUI(t, ptmx, cmd, out)
+	t.Log("探针退出正常 ✓")
 }
 
 // probeEnv R8(2026-09-16)收紧后:gah 数据根唯一 = 二进制同级 gah-data(GAH_HOME env
@@ -495,15 +505,5 @@ func TestTUIProbeScrollSettle(t *testing.T) {
 	}
 	t.Logf("滚动后稳定: 后4段 %d 字节(无自滚)", tail)
 
-	ptmx.Write([]byte{0x03})
-	drain(out, 300*time.Millisecond)
-	ptmx.Write([]byte{0x03})
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
-	select {
-	case <-done:
-	case <-time.After(3 * time.Second):
-		_ = cmd.Process.Kill()
-		t.Fatal("退出卡死")
-	}
+	quitTUI(t, ptmx, cmd, out)
 }

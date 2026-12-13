@@ -38,17 +38,7 @@ func bootAndExit(t *testing.T, bin string, env []string) string {
 	if !ok {
 		t.Fatalf("未见 TUI 首帧状态栏;尾段 %q", firstN(tailS(boot, 600), 600))
 	}
-	ptmx.Write([]byte{0x03})
-	drain(out, 300*time.Millisecond)
-	ptmx.Write([]byte{0x03})
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		_ = cmd.Process.Kill()
-		t.Fatal("退出卡死")
-	}
+	quitTUI(t, ptmx, cmd, out)
 	return boot
 }
 
@@ -142,18 +132,7 @@ func TestTUIProbeSandboxSync(t *testing.T) {
 		t.Fatalf("没等到切换回显,且状态栏仍写「审批联动」;实得 %q", firstN(tailS(plainOff, 300), 300))
 	}
 
-	// 退出,验证重启后按偏好恢复(配置里 sync 仍是 true —— 偏好必须压过它)
-	ptmx.Write([]byte{0x03})
-	drain(out, 300*time.Millisecond)
-	ptmx.Write([]byte{0x03})
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		_ = cmd.Process.Kill()
-		t.Fatal("退出卡死")
-	}
+	quitTUI(t, ptmx, cmd, out)
 
 	reboot := bootAndExit(t, bin, env)
 	plainReboot := stripPTYEscape(reboot)
