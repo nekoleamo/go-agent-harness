@@ -20,7 +20,9 @@
 #
 # 环境变量:
 #   GAH_DESKTOP_UPDATE_KEY  签名私钥(缺省 ~/.gah-desktop/update.key;**勿入库**)
-#   RELEASE_VERSION         版本号(缺省 git describe 去 v)
+#   RELEASE_VERSION         版本号。**非 tag 提交必须显式给**(2026-12-13 起:不在 tag 上又
+#                           没给 → 直接拒绝发布;以前会静默回退 `git describe`,把
+#                           `0.10.1-46-g2f13028` 写进更新清单)。干净 tag 上可省略。
 #   RELEASE_NOTES           更新说明(缺省取空)
 #   GAH_DESKTOP_URL_BASE    产物下载前缀(缺省 GitHub release 直链;Gitee 镜像用它覆盖)
 #
@@ -42,8 +44,31 @@ esac
 
 ROOT="$PWD"
 OUT_ROOT="$ROOT/dist-desktop"
-VERSION="${RELEASE_VERSION:-$(git describe --tags 2>/dev/null | sed 's/^v//')}"
-[ -n "$VERSION" ] || { echo "publish: 取不到版本号(设 RELEASE_VERSION)"; exit 1; }
+# 版本号:发版路径**必须是显式版本或干净 tag**(2026-12-13 加闸)。
+# 以前直接回退 `git describe`,在非 tag 提交上得到 `0.10.1-46-g2f13028` —— 这个串会被
+# 写进更新清单,而客户端按字符串比版本:发出去就再也回不来了。所以只要不在 tag 上,
+# 就必须由发布者显式给 RELEASE_VERSION(脚本不再替人猜)。
+VERSION="${RELEASE_VERSION:-}"
+if [ -z "$VERSION" ]; then
+	DESC="$(git describe --tags 2>/dev/null || true)"
+	case "$DESC" in
+	"")
+		echo "publish: 取不到版本号(不在 git 仓库里?请显式设 RELEASE_VERSION)" >&2
+		exit 1
+		;;
+	*-g[0-9a-f]*)
+		echo "publish: 不在 tag 上(git describe = $DESC):非 tag 版本必须显式给 RELEASE_VERSION" >&2
+		exit 1
+		;;
+	*)
+		VERSION="${DESC#v}" # 干净 tag:照旧可用(带上 v 前缀也无所谓,这里统一去掉)
+		;;
+	esac
+fi
+[ -n "$VERSION" ] || {
+	echo "publish: 版本号为空(设 RELEASE_VERSION)" >&2
+	exit 1
+}
 KEY="${GAH_DESKTOP_UPDATE_KEY:-$HOME/.gah-desktop/update.key}"
 
 # winpath:把 git-bash(MSYS)路径转成 Windows 原生形态,交给 Windows 程序(windows 上无 cygpath 时原样返回)。
