@@ -99,7 +99,7 @@ func prefsEnv(t *testing.T, ws string) (sdk.Ctx, *prefProbe) {
 // TestSessionPrefsEndToEnd 两个会话各设各的偏好,跑真回合验证三件事各归各的。
 func TestSessionPrefsEndToEnd(t *testing.T) {
 	ws := t.TempDir()
-	home := t.TempDir()
+	home := retryHome(t) // 同上:Windows 上偶发 mnemo.db 句柄未释放
 	t.Setenv("GAH_HOME", home)
 
 	// 两个角色:各自声明不同的模型

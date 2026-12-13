@@ -171,7 +171,7 @@ func buildParallelEnv(t *testing.T, ws string) (sdk.Ctx, *slowToolAdapter) {
 // TestMultiSessionParallelTurnsShareOneWorkspace 4 个会话同时跑,各自经工具改同一个工作区。
 func TestMultiSessionParallelTurnsShareOneWorkspace(t *testing.T) {
 	ws := t.TempDir()
-	t.Setenv("GAH_HOME", t.TempDir())
+	t.Setenv("GAH_HOME", retryHome(t)) // Windows 上偶发 mnemo.db 句柄未释放,清理噪声不该判功能红
 	c, adapter := buildParallelEnv(t, ws)
 
 	var loop sdk.AgentLoop
