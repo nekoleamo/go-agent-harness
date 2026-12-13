@@ -488,14 +488,27 @@ func (s *Service) BlockText() string {
 	}
 	// 领域包:只给「有哪些」,正文按需取(配方 read_recipe、模板按路径用文件工具)。
 	// 为什么不整段塞进提示:配方是代码、模板是二进制,逐轮重发的代价远大于按需读一次。
+	//
+	// **提示里只能点名该角色看得见的工具**(2026-12-13 审查):四个预置角色的
+	// tools_exclude 都含 read_role,而它正是取模板路径的入口 —— 无条件写"按 read_role
+	// 给出的路径"等于让模型去调一个 schema 里不存在的工具。看不见就直接把**目录**给它
+	// (路径本身很短,比多一次工具往返便宜,也不会点名一个看不见的工具)。
 	if len(spec.Recipes) > 0 || len(spec.Templates) > 0 {
 		sb.WriteString("\n领域包:")
 		if len(spec.Recipes) > 0 {
-			sb.WriteString("\n- 配方 " + strconv.Itoa(len(spec.Recipes)) + " 个(先用 read_recipe 取全文,再用 workflow 工具跑):" +
+			how := "先用 read_recipe 取全文,再用 workflow 工具跑"
+			if !s.toolVisibleFor(active, "read_recipe") {
+				how = "目录 " + roles.RecipesPath(spec.ID) + ",用文件工具读,再用 workflow 工具跑"
+			}
+			sb.WriteString("\n- 配方 " + strconv.Itoa(len(spec.Recipes)) + " 个(" + how + "):" +
 				strings.Join(topN(spec.Recipes, 12), ", "))
 		}
 		if len(spec.Templates) > 0 {
-			sb.WriteString("\n- 模板 " + strconv.Itoa(len(spec.Templates)) + " 个(按 read_role 给出的路径用文件工具读):" +
+			how := "按 read_role 给出的路径用文件工具读"
+			if !s.toolVisibleFor(active, "read_role") {
+				how = "目录 " + roles.TemplatesPath(spec.ID) + ",用文件工具读"
+			}
+			sb.WriteString("\n- 模板 " + strconv.Itoa(len(spec.Templates)) + " 个(" + how + "):" +
 				strings.Join(topN(spec.Templates, 12), ", "))
 		}
 	}

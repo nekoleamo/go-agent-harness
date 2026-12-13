@@ -935,3 +935,71 @@ func TestRoleAssetsAbsentNoNoise(t *testing.T) {
 		t.Fatalf("没有配方/模板时不该出现空段落:\n%s", text)
 	}
 }
+
+// TestBlockTextNamesOnlyVisibleTools 身份槽里**点名的工具必须对该角色可见**(2026-12-13 审查)。
+//
+// 回归现场:四个预置角色的 tools_exclude 都含 read_role,而那段提示无条件写「按 read_role
+// 给出的路径读模板」—— 模型被指示去调一个 schema 里看不见的工具(host-tools 给 core 表
+// 立过同一条红线)。现在看不见就直接给目录;看得见才点名。
+//
+// 反向验证:去掉两处 toolVisibleFor 判定 ⇒ 本用例红(文案里又出现 read_role)。
+func TestBlockTextNamesOnlyVisibleTools(t *testing.T) {
+	h := newHarness(t, false)
+	if _, err := h.svc.Create(sdk.RoleSpec{
+		ID:           "reader",
+		ToolsExclude: []string{"read_role", "read_recipe"},
+	}, ""); err != nil {
+		t.Fatal(err)
+	}
+	// 造一份模板 + 一个配方(领域包索引是从磁盘派生的)
+	if err := os.MkdirAll(roles.TemplatesPath("reader"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(roles.TemplatesPath("reader"), "样板.md"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(roles.RecipesPath("reader"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(roles.RecipesPath("reader"), "样例.star"), []byte("result = 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.svc.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.svc.Use("reader"); err != nil {
+		t.Fatal(err)
+	}
+	txt := h.svc.BlockText()
+	for _, hidden := range []string{"read_role", "read_recipe"} {
+		if strings.Contains(txt, hidden) {
+			t.Fatalf("提示指名了被 tools_exclude 排掉的工具 %q:\n%s", hidden, txt)
+		}
+	}
+	// 看不见工具时,模板/配方的**目录**必须给出(否则模型拿不到路径)
+	for _, dir := range []string{roles.TemplatesPath("reader"), roles.RecipesPath("reader")} {
+		if !strings.Contains(txt, dir) {
+			t.Fatalf("应直接给出目录 %s:\n%s", dir, txt)
+		}
+	}
+
+	// 对照组:不排除时照旧点名(read_role 是路径的权威出口)
+	if _, err := h.svc.Create(sdk.RoleSpec{ID: "plain"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(roles.TemplatesPath("plain"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(roles.TemplatesPath("plain"), "a.md"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.svc.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.svc.Use("plain"); err != nil {
+		t.Fatal(err)
+	}
+	if txt := h.svc.BlockText(); !strings.Contains(txt, "read_role") {
+		t.Fatalf("未排除时应继续点名 read_role:\n%s", txt)
+	}
+}
