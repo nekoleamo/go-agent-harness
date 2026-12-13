@@ -10,6 +10,7 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"strconv"
@@ -49,6 +50,8 @@ func (s *Server) handleMemoryLibrary(w http.ResponseWriter, r *http.Request) {
 		Action string `json:"action"`
 		Days   int    `json:"days"`
 		Path   string `json:"path"`
+		// Overwrite 导出时是否允许覆盖已存在的目标(面板上的勾选;默认 false)。
+		Overwrite bool `json:"overwrite"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		http.Error(w, "坏请求体", http.StatusBadRequest)
@@ -78,10 +81,19 @@ func (s *Server) handleMemoryLibrary(w http.ResponseWriter, r *http.Request) {
 		if path == "" {
 			path = memory.DefaultExportPath()
 		}
-		doc, err := memory.WriteExport(path)
+		doc, err := memory.WriteExport(path, memory.ExportWriteOptions{Overwrite: body.Overwrite})
 		if err != nil {
-			// 写不进去通常是路径问题(目录不存在/没权限):400 让用户改路径
-			http.Error(w, "导出失败:"+err.Error(), http.StatusBadRequest)
+			// 两类拒绝要分开:落到结论层是**不能做**(400),目标已存在是**要人再确认**(409)。
+			switch {
+			case errors.Is(err, memory.ErrExportPathProtected):
+				http.Error(w, "导出落点不能是结论层文件(user.md / projects/<项目>.md):"+
+					"那是可编辑的事实源,导出物是含全部项目的汇总副本。请换一个路径", http.StatusBadRequest)
+			case errors.Is(err, memory.ErrExportExists):
+				http.Error(w, "导出目标已存在:"+path+"(要覆盖请在面板上勾选「覆盖已有文件」)", http.StatusConflict)
+			default:
+				// 写不进去通常是路径问题(目录不存在/没权限):400 让用户改路径
+				http.Error(w, "导出失败:"+err.Error(), http.StatusBadRequest)
+			}
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{

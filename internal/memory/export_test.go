@@ -2,6 +2,7 @@
 package memory
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -91,7 +92,7 @@ func TestWriteExportAndDefaultPath(t *testing.T) {
 	seedMemory(t)
 	dir := t.TempDir()
 	p := filepath.Join(dir, "sub", "memory.md")
-	doc, err := WriteExport(p)
+	doc, err := WriteExport(p, ExportWriteOptions{})
 	if err != nil {
 		t.Fatalf("WriteExport: %v", err)
 	}
@@ -123,5 +124,42 @@ func TestExportEmpty(t *testing.T) {
 	}
 	if !strings.Contains(doc.Markdown, "空的") {
 		t.Fatalf("空导出物应明说为空:\n%s", doc.Markdown)
+	}
+}
+
+// TestWriteExportGuards 两道拒绝(2026-12-13 审查):
+// ① 落点落在结论层内 → ErrExportPathProtected(那是可编辑的事实源,写进去就把 user.md
+// 换成含全部项目的汇总文档);② 目标已存在且没要 Overwrite → ErrExportExists。
+//
+// 反向验证:把 guardExportPath 的调用去掉 / 把 Overwrite 判定去掉 ⇒ 两条各自红。
+func TestWriteExportGuards(t *testing.T) {
+	seedMemory(t)
+	// ① 结论层文件:user.md 与 projects/*.md 都不许当落点
+	for _, bad := range []string{UserPath(), ProjectPath("proj-x")} {
+		if _, err := WriteExport(bad, ExportWriteOptions{Overwrite: true}); !errors.Is(err, ErrExportPathProtected) {
+			t.Fatalf("%s 应被拒(ErrExportPathProtected),得到 %v", bad, err)
+		}
+	}
+	// 数据根内的 exports/ 仍然放行(默认落点的地盘)
+	if _, err := WriteExport(filepath.Join(Dir(), "exports", "ok.md"), ExportWriteOptions{}); err != nil {
+		t.Fatalf("exports/ 下应放行: %v", err)
+	}
+	// ② 已存在的目标:默认不覆盖
+	p := filepath.Join(t.TempDir(), "dup.md")
+	if err := os.WriteFile(p, []byte("用户手改过的内容"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := WriteExport(p, ExportWriteOptions{}); !errors.Is(err, ErrExportExists) {
+		t.Fatalf("已存在应被拒(ErrExportExists),得到 %v", err)
+	}
+	if raw, _ := os.ReadFile(p); string(raw) != "用户手改过的内容" {
+		t.Fatalf("被拒时盘上内容不许动: %q", raw)
+	}
+	// 显式要覆盖才写
+	if _, err := WriteExport(p, ExportWriteOptions{Overwrite: true}); err != nil {
+		t.Fatalf("显式覆盖应成功: %v", err)
+	}
+	if raw, _ := os.ReadFile(p); len(raw) == 0 || string(raw) == "用户手改过的内容" {
+		t.Fatal("覆盖后应是新导出的内容")
 	}
 }

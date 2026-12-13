@@ -377,7 +377,8 @@ export const api = {
       | { action: 'prune'; days?: number }
       | { action: 'import'; path: string }
       // export:结论层导出(不含历史语料);path 留空 = 后端默认落点(数据根内)。
-      | { action: 'export'; path?: string },
+      // overwrite = true 才允许盖已存在的目标(面板上需用户勾选;后端默认 409 拒)。
+      | { action: 'export'; path?: string; overwrite?: boolean },
   ): Promise<{
     message: string
     sessions?: number

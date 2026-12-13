@@ -21,6 +21,9 @@ const importPath = ref("");
 // 没有原生目录选择器可用(macOS 的 WKWebView 不支持 showSaveFilePicker),
 // 所以这里给"可改的预填值"而不是一个假的选择器按钮。
 const exportPath = ref("");
+// overwrite 目标已存在时是否真的覆盖:默认 false —— 导出物用户会手改后贴回,
+// 静默盖掉一份改过的文件等于丢人的活。后端默认拒(409),勾上才写。
+const overwrite = ref(false);
 
 function fmtBytes(n: number): string {
   if (n >= 1 << 20) return (n / (1 << 20)).toFixed(1) + " MiB";
@@ -81,10 +84,15 @@ async function doExport(): Promise<void> {
   busy.value = true;
   err.value = "";
   try {
-    const r = await api.memoryLibraryAct({ action: "export", path: exportPath.value.trim() });
+    const r = await api.memoryLibraryAct({
+      action: "export",
+      path: exportPath.value.trim(),
+      overwrite: overwrite.value,
+    });
     msg.value = r.message;
     if (r.path) exportPath.value = r.path;
   } catch (e) {
+    // 409 = 目标已存在:提示里直接说“勾选覆盖后重试”,不用用户去猜
     err.value = String(e);
   } finally {
     busy.value = false;
@@ -142,7 +150,14 @@ void load();
         :disabled="busy"
       />
       <button class="btn" :disabled="busy" @click="doExport">导出结论层</button>
-      <span class="dim">只导 user.md 与 projects/*.md（不含历史语料）；导出物里每节都带源文件路径</span>
+      <label class="dim" data-testid="mem-lib-export-overwrite" style="display: flex; align-items: center; gap: 4px">
+        <input v-model="overwrite" type="checkbox" />
+        覆盖已有文件
+      </label>
+      <span class="dim"
+        >只导 user.md 与 projects/*.md（不含历史语料）；导出物里每节都带源文件路径。结论层文件本身（user.md /
+        projects/*.md）不能当导出落点，后端会拒。</span
+      >
     </div>
 
     <div v-if="lib && lib.history.length" class="mem-list" data-testid="mem-lib-history">

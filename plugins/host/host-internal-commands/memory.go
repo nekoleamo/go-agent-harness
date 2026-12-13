@@ -13,6 +13,7 @@ package hostintcmd
 //     `reject`/`reject-all` 丢弃。**候选不进上下文**,限流在写入口显式报错。
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -415,19 +416,36 @@ func (h *Host) memoryExtract(ms sdk.MemoryService, arg string) (string, error) {
 	}
 }
 
-// memoryExport `/memory export [路径]`:把**结论层**导成一份可读可改的 markdown。
+// memoryExport `/memory export [路径] [--force]`:把**结论层**导成一份可读可改的 markdown。
 //
 // 不给路径就落 $GAH_HOME/memory/exports/memory-<时间戳>.md;给了就写到那儿(桌面端
 // 让用户选目录走的就是这条路)。范围只到 user.md / projects/*.md —— 历史语料不进来
 // (otherwise 回流时分不清哪条是自己确认过的结论)。
-func (h *Host) memoryExport(path string) (string, error) {
-	path = strings.TrimSpace(path)
+//
+// 两道拒绝(2026-12-13 审查):目标落在结论层内一律不收(那是事实源,写进去就把
+// user.md 换成含全部项目的汇总文档);目标已存在且没 `--force` 也不收(不静默盖掉
+// 用户手改过的文件)。
+func (h *Host) memoryExport(args string) (string, error) {
+	args = strings.TrimSpace(args)
+	force := false
+	if strings.HasSuffix(args, "--force") {
+		force = true
+		args = strings.TrimSpace(strings.TrimSuffix(args, "--force"))
+	}
+	path := args
 	explicit := path != ""
 	if !explicit {
 		path = memory.DefaultExportPath()
 	}
-	doc, err := memory.WriteExport(path)
+	doc, err := memory.WriteExport(path, memory.ExportWriteOptions{Overwrite: force})
 	if err != nil {
+		switch {
+		case errors.Is(err, memory.ErrExportPathProtected):
+			return "", errString("导出落点不能是结论层文件(user.md / projects/<项目>.md):那是可编辑的事实源," +
+				"导出物是含全部项目的汇总副本,写进去会把单一事实源换掉。请换一个路径(默认落点在数据根 exports/ 下)")
+		case errors.Is(err, memory.ErrExportExists):
+			return "", errString(fmt.Sprintf("%s 已存在:覆盖请显式加 --force(导出物会被手改后贴回,不静默盖)", path))
+		}
 		return "", errString("导出失败: " + err.Error())
 	}
 	where := path

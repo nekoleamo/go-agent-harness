@@ -10,6 +10,7 @@
 package memory
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -107,11 +108,73 @@ func FormatLine(e Entry) string {
 	return line
 }
 
+// ExportWriteOptions 导出落点策略。
+//
+// 为什么要一个显式选项而不是“能写就写”:导出物是给人看/给人改的,用户改完会贴回原文件。
+// 静默盖掉一份已经手改过的目标文件 = 丢用户的活;所以覆盖必须由调用方明确要求。
+type ExportWriteOptions struct {
+	// Overwrite 目标已存在时是否覆盖(默认 false)。
+	Overwrite bool
+}
+
+// 导出落点的两类拒绝理由(调用方按需提示更具体的下一步)。
+var (
+	// ErrExportPathProtected 目标落在记忆数据根内且不是 exports/ 子目录:
+	// 那里是结论层的**唯一事实源**(user.md / projects/<项目>.md)。导出物是“含全部
+	// 项目条目的汇总副本”,写进去等于把单一事实源换成汇总文档(不可逆的数据丢失)。
+	ErrExportPathProtected = errors.New("导出落点不能是结论层文件(user.md / projects/*.md)")
+	// ErrExportExists 目标已存在:覆盖需显式要求(Overwrite / --force / 面板勾选)。
+	ErrExportExists = errors.New("导出目标已存在")
+)
+
+// guardExportPath 拒绝把导出物写进结论层。
+//
+// 放行 Dir()/exports/ 是为了保留默认落点("我的记忆的副本"落数据根内,不落进工作区);
+// 其余位于数据根下的路径一律拒绝:那里每一份 .md 都是可编辑的事实源。
+func guardExportPath(path string) error {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err // 连路径都归一不了:交给上层报错,不猜
+	}
+	abs = filepath.Clean(abs)
+	root := filepath.Clean(Dir())
+	if !underDir(abs, root) {
+		return nil // 数据根外:用户自己的地盘,不做限制
+	}
+	if underDir(abs, filepath.Join(root, "exports")) {
+		return nil // 默认落点的地盘
+	}
+	return fmt.Errorf("%w:%s", ErrExportPathProtected, abs)
+}
+
+// underDir p 是否在 dir 之下(含 dir 自身)。
+func underDir(p, dir string) bool {
+	if p == dir {
+		return true
+	}
+	rel, err := filepath.Rel(dir, p)
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
 // WriteExport 把导出物写到指定路径(原子写;父目录自动建)。
 //
 // 为什么让调用方给路径:这是**给人看/给人改**的文件,落点应当由人决定
 // (桌面端就是让用户选目录);默认落点由命令面给一个 $GAH_HOME/memory/exports/ 下的时间戳名。
-func WriteExport(path string) (ExportDoc, error) {
+//
+// 两条拒绝(2026-12-13 审查):① 目标在结论层内 → ErrExportPathProtected;
+// ② 目标已存在且未要 Overwrite → ErrExportExists(不静默盖掉用户手改过的文件)。
+func WriteExport(path string, opt ExportWriteOptions) (ExportDoc, error) {
+	if err := guardExportPath(path); err != nil {
+		return ExportDoc{}, err
+	}
+	if !opt.Overwrite {
+		if _, err := os.Stat(path); err == nil {
+			return ExportDoc{}, fmt.Errorf("%w:%s", ErrExportExists, path)
+		}
+	}
 	doc, err := ExportMarkdown()
 	if err != nil {
 		return doc, err
