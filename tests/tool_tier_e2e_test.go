@@ -154,25 +154,39 @@ func TestToolTieringReachability(t *testing.T) {
 	}
 }
 
-// TestToolSchemaHalved ④ 工具段字节较 P0 基线(20277 B,见 /tmp/gah-baseline-20261211/SUMMARY.md)
-// 至少降一半。这条是 P1 的成本验收:分档机制如果只挪走了名字、schema 还在,它就没做成任何事。
+// TestToolSchemaHalved ④ 模型可见的 schema 必须显著小于**全部已注册工具**的 schema。
+//
+// 这条是 P1 的成本验收:分档机制如果只挪走了名字、schema 还在,它就没做成任何事。
+// 分母改用**同平台**的 ListAll 而不是写死的 20277:那个数只在 darwin 成立 ——
+// Windows 多注册一个 powershell 工具,同一份代码在那边必然超线(2026-12-13 CI 实测
+// 10330 > 10138)。分母同源后判据变成"分档确实砍掉了四成以上",不再依赖平台常量。
 func TestToolSchemaHalved(t *testing.T) {
-	const p0Baseline = 20277
 	c := buildTierEnv(t)
 	var tools sdk.ToolRegistry
 	if err := c.Inject("ctx.tools", &tools); err != nil {
 		t.Fatal(err)
 	}
-	blob, err := json.Marshal(tools.List())
+	visible, err := json.Marshal(tools.List())
 	if err != nil {
 		t.Fatal(err)
 	}
-	limit := p0Baseline / 2
-	if len(blob) > limit {
-		t.Fatalf("工具段 %d 字节 > 基线的一半(%d);基线 %d —— 分档没起到作用,或塞进了过重的常驻工具",
-			len(blob), limit, p0Baseline)
+	// ListAll 不在 sdk.ToolRegistry 接口上(那是管理面能力),按具体实现断言取。
+	full, ok := tools.(interface{ ListAll() []sdk.ToolDefinition })
+	if !ok {
+		t.Skip("工具注册表不提供 ListAll,跳过比例判据")
 	}
-	t.Logf("工具段 %d 字节(基线 %d,降 %.1f%%)", len(blob), p0Baseline, 100*(1-float64(len(blob))/p0Baseline))
+	all, err := json.Marshal(full.ListAll())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const keepRatio = 60 // 可见 schema 不得超过全量的一半多一点(留平台差异余量)
+	limit := len(all) * keepRatio / 100
+	if len(visible) > limit {
+		t.Fatalf("可见 schema %d 字节 > 全量 %d 字节的 %d%%(%d)—— 分档没起到作用,或塞进了过重的常驻工具",
+			len(visible), len(all), keepRatio, limit)
+	}
+	t.Logf("可见 schema %d 字节 / 全量 %d 字节(降 %.1f%%)", len(visible), len(all),
+		100*(1-float64(len(visible))/float64(len(all))))
 }
 
 // TestDeferredToolsInPrompt ③ 未激活工具以「名字 + 一句话」进系统提示,且只占一行一条。

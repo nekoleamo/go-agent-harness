@@ -1002,7 +1002,10 @@ func memostoreOpenRawInsert(st *memostore.Store) (int64, error) {
 // TestCmdMemoryPruneOpenFailure 库打不开时 prune/history 都要显式报错(不静默当"无需清理")。
 func TestCmdMemoryPruneOpenFailure(t *testing.T) {
 	h := memHost(t)
-	t.Setenv("GAH_HOME", "/dev/null/nope")
+	// 用「父级是个普通文件」造不可写的数据根:POSIX 与 Windows 语义一致。
+	// 以前写死 `/dev/null/nope` —— 在 Windows 上它是 `\dev\null\nope`(相对当前盘),
+	// CI runner 有权限建目录 ⇒ 库真的开成功,断言假红(2026-12-13 CI 实测)。
+	t.Setenv("GAH_HOME", brokenHome(t))
 	if _, err := h.cmdMemory([]string{"prune"}); err == nil {
 		t.Fatal("库打不开时 prune 应报错")
 	}
@@ -1168,4 +1171,14 @@ func TestCmdMemoryImportBrokenStore(t *testing.T) {
 	if _, err := h.cmdMemory([]string{"import", f}); err == nil {
 		t.Fatal("库打不开时应报错")
 	}
+}
+
+// brokenHome 一个**必然不可写**的数据根(父级是普通文件),三平台语义一致。
+func brokenHome(t *testing.T) string {
+	t.Helper()
+	blocker := filepath.Join(t.TempDir(), "blocker")
+	if err := os.WriteFile(blocker, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(blocker, "home")
 }

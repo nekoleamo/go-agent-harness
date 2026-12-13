@@ -34,6 +34,8 @@ type memofeed struct {
 	sessionMeta map[string]bool
 	keys        []string // workspaces.json 里的项目 key(最长优先)
 	backfill    sync.Once
+	backfillWG  sync.WaitGroup // 后台首启导入(Close 要等它,否则关库时它还在查询)
+	closing     bool           // Close 已开始:新 feed 不再入队,但允许已起的导入跑完
 	closed      bool
 }
 
@@ -49,7 +51,7 @@ func newMemofeed(warn func(string)) *memofeed {
 func (m *memofeed) enabled() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.w != nil && !m.closed
+	return m.w != nil && !m.closed && !m.closing
 }
 
 // open 懒加载打开库 + 起写入器。失败只告警一次并永久停用(不重试打日志刷屏)。
@@ -88,6 +90,12 @@ func (m *memofeed) warnOnce(msg string) {
 func (m *memofeed) feed(sessionPath string, line []byte) {
 	if sessionPath == "" || len(line) == 0 {
 		return
+	}
+	m.mu.Lock()
+	closing := m.closing || m.closed
+	m.mu.Unlock()
+	if closing {
+		return // 正在卸载:不再开库/入队(否则会与 Close 抢着建库)
 	}
 	if !m.open() {
 		return
@@ -136,7 +144,9 @@ func (m *memofeed) backfillOnce(root string) {
 		return
 	}
 	m.backfill.Do(func() {
+		m.backfillWG.Add(1)
 		go func() {
+			defer m.backfillWG.Done()
 			if !m.open() {
 				return
 			}
@@ -177,10 +187,19 @@ func hasSessionFiles(root string) bool {
 // Close 停写入器并关库(落完剩余队列)。
 func (m *memofeed) Close() {
 	m.mu.Lock()
-	if m.closed {
+	if m.closed || m.closing {
 		m.mu.Unlock()
 		return
 	}
+	// 先置 closing(新 feed 就此停手),再等后台首启导入跑完,最后才关库(2026-12-13 CI 实测):
+	// 不等的话它可能在 ImportSessions 里跑查询时库就被关了 —— Windows 上文件句柄要等那条
+	// 查询结束才释放,TempDir 清理直接红(unlinkat: The process cannot access the file);
+	// POSIX 删得掉,所以本机看不出来。也不能先置 closed:那样后台导入会看到"已关闭"直接放弃,
+	// 库都不建(本地的 TestMemofeedBackfill 就是这么逮到的)。
+	m.closing = true
+	m.mu.Unlock()
+	m.backfillWG.Wait()
+	m.mu.Lock()
 	m.closed = true
 	w, st := m.w, m.st
 	m.w, m.st = nil, nil

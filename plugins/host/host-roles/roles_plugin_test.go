@@ -4,6 +4,7 @@ package hostroles
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -914,7 +915,10 @@ func TestRoleAssetsIndexAndRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	blob := fmt.Sprint(out)
-	if !strings.Contains(blob, "assemble") || !strings.Contains(blob, roles.TemplatesPath("packrole")) {
+	// 路径要按它在 **JSON 文本里**的样子比:Windows 上反斜杠会转义成 `\\`,
+	// 直接 Contains 绝对路径在那边恒假(2026-12-13 CI 实测)。
+	wantPath := jsonInline(roles.TemplatesPath("packrole"))
+	if !strings.Contains(blob, "assemble") || !strings.Contains(blob, wantPath) {
 		t.Fatalf("read_role 应给出配方名与模板绝对路径:%v", out)
 	}
 }
@@ -1010,4 +1014,13 @@ func TestBlockTextNamesOnlyVisibleTools(t *testing.T) {
 	if txt := h.svc.BlockText(); !strings.Contains(txt, "read_role") || !strings.Contains(txt, "workflow") {
 		t.Fatalf("未排除时应继续点名 read_role / workflow:\n%s", txt)
 	}
+}
+
+// jsonInline 把字符串转成它在 JSON 文本里的样子(去掉两侧引号):三平台都不用关心转义差异。
+func jsonInline(s string) string {
+	b, err := json.Marshal(s)
+	if err != nil {
+		return s
+	}
+	return strings.Trim(string(b), `"`)
 }

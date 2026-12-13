@@ -37,10 +37,13 @@ func buildMemoryEnv(t *testing.T, home string) sdk.Ctx {
 		&hostcwdsessions.Plugin{},
 		&hostmemory.Plugin{},
 	} {
-		if _, err := p.Start(c, &sdk.Manifest{}); err != nil {
+		dis, err := p.Start(c, &sdk.Manifest{})
+		if err != nil {
 			t.Fatalf("%s Start: %v", p.Name(), err)
 		}
-		t.Cleanup(func() {})
+		// 以前这里是空的 t.Cleanup(func() {}) —— 卸载链被丢掉,记忆库一直开着,
+		// Windows 上 TempDir 清理删不掉 mnemo.db(2026-12-13 CI 实测)。
+		t.Cleanup(dis)
 	}
 	return c
 }
