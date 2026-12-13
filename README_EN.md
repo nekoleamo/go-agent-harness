@@ -176,7 +176,7 @@ Commands register into `ctx.commands` and work in TUI / Web / headless behind th
 | `/backup [dest]\|list\|restore <name>` | whole-home backup and restore |
 | `/preview <path>` · `/search <word>` · `/theme [name]` | document preview / in-session search / theme |
 | `/export [path]` | export the session (`.html` = self-contained page, otherwise jsonl; Web/desktop equivalent: sidebar ⤓ and the top-bar "Export") |
-| `/memory` | memory: overview / `add` / `list` / `rm` / `propose` / `candidates` / `accept` / `prune [days]` / `status` |
+| `/memory` | memory: overview / `add` / `list` / `rm` / `propose` / `candidates` / `accept` / `history [--project]` / `import <file>` / `export [path] [--force]` / `prune [days]` / `status` (empty `export` path = a timestamped file under `exports/` in the data root; overwriting an existing file requires an explicit `--force`) |
 | `/reload` · `/settings history N` · `/statusline` · `/notify` · `/help` | hot reload / history depth / status line / system notifications / help |
 
 > A leading `!` runs a shell command through the same sandbox and approval pipeline as model tools. To quit, press `Ctrl+C` twice.
