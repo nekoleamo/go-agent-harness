@@ -17,9 +17,10 @@ const msg = ref("");
 const err = ref("");
 const days = ref(180);
 const importPath = ref("");
-// exportPath 预填后端的默认落点(数据根内),用户改成自己想去的地方即可。
-// 没有原生目录选择器可用(macOS 的 WKWebView 不支持 showSaveFilePicker),
-// 所以这里给"可改的预填值"而不是一个假的选择器按钮。
+// exportPath 导出落点;**留空 = 用后端默认落点**(数据根 exports/ 下的时间戳文件名)。
+// 以前把默认落点**预填进输入框**并在导出成功后回填返回路径 —— 时间戳名被冻住,
+// 第二次点「导出」必撞「目标已存在」(409),要改路径或勾覆盖才能完成常见操作
+// (2026-12-13 审查)。现在只当 placeholder 展示。
 const exportPath = ref("");
 // overwrite 目标已存在时是否真的覆盖:默认 false —— 导出物用户会手改后贴回,
 // 静默盖掉一份改过的文件等于丢人的活。后端默认拒(409),勾上才写。
@@ -38,7 +39,6 @@ async function load(): Promise<void> {
     const v = await api.memoryLibrary();
     lib.value = v;
     days.value = v.retention_days;
-    if (!exportPath.value) exportPath.value = v.default_export_path;
   } catch (e) {
     err.value = String(e);
   } finally {
@@ -90,7 +90,7 @@ async function doExport(): Promise<void> {
       overwrite: overwrite.value,
     });
     msg.value = r.message;
-    if (r.path) exportPath.value = r.path;
+    // **不回填**落点:默认名是时间戳,回填后下一次导出必撞已存在;用户自己写的路径保留不动。
   } catch (e) {
     // 409 = 目标已存在:提示里直接说“勾选覆盖后重试”,不用用户去猜
     err.value = String(e);
@@ -146,7 +146,7 @@ void load();
       <input
         v-model="exportPath"
         class="inp wide"
-        placeholder="导出到哪个文件（可改成任意路径）"
+        :placeholder="lib?.default_export_path ? '留空 = ' + lib.default_export_path : '留空 = 数据根内的时间戳文件'"
         :disabled="busy"
       />
       <button class="btn" :disabled="busy" @click="doExport">导出结论层</button>
@@ -155,8 +155,8 @@ void load();
         覆盖已有文件
       </label>
       <span class="dim"
-        >只导 user.md 与 projects/*.md（不含历史语料）；导出物里每节都带源文件路径。结论层文件本身（user.md /
-        projects/*.md）不能当导出落点，后端会拒。</span
+        >留空 = 数据根 <code>exports/</code> 下的新时间戳文件（每次导出换一个，不会撞已存在）。只导 user.md 与
+        projects/*.md（不含历史语料）；结论层文件本身不能当导出落点，后端会拒。</span
       >
     </div>
 

@@ -374,13 +374,28 @@ else
   echo "== 采集覆盖率:根模块 =="
   if ! CGO_ENABLED=0 go test ./... -coverprofile="${PROFILES[0]}" -covermode=atomic -count=1 >"$TMP/root.log" 2>&1; then
     echo "FAIL 根模块测试未通过(先修测试再看覆盖率):"
-    grep -E "^(FAIL|---|ok.*FAIL)" "$TMP/root.log" | head -20
+    # 失败行会带缩进(子测试与断言消息在下一行),只 grep '^(FAIL|---)' 会把断言丢掉 ——
+    # 2026-12-13 实测:门红一次,日志里只剩包名,还得重跑去猜失败在哪一步。
+    grep -nE '(^|[[:space:]])--- FAIL|^FAIL' "$TMP/root.log" | head -20 || true
+    echo "---- 失败上下文(含断言消息) ----"
+    grep -A12 -E '(^|[[:space:]])--- FAIL' "$TMP/root.log" | head -80 || true
+    # 日志别跟着 trap 一起被删:保留路径打出来,红一次就能定因
+    if [ -n "${GAH_COVER_MERGE_DIR:-}" ] && [ -d "${GAH_COVER_MERGE_DIR}" ]; then
+      cp "$TMP/root.log" "${GAH_COVER_MERGE_DIR}/root.log"
+      echo "完整日志已留:${GAH_COVER_MERGE_DIR}/root.log"
+    fi
     exit 1
   fi
   echo "== 采集覆盖率:sdk 模块(独立 module)=="
   if ! (cd "$ROOT/sdk" && CGO_ENABLED=0 go test ./... -coverprofile="${PROFILES[1]}" -covermode=atomic -count=1) >"$TMP/sdk.log" 2>&1; then
     echo "FAIL sdk 模块测试未通过:"
-    grep -E "^(FAIL|---)" "$TMP/sdk.log" | head -20
+    grep -nE '(^|[[:space:]])--- FAIL|^FAIL' "$TMP/sdk.log" | head -20 || true
+    echo "---- 失败上下文(含断言消息) ----"
+    grep -A12 -E '(^|[[:space:]])--- FAIL' "$TMP/sdk.log" | head -80 || true
+    if [ -n "${GAH_COVER_MERGE_DIR:-}" ] && [ -d "${GAH_COVER_MERGE_DIR}" ]; then
+      cp "$TMP/sdk.log" "${GAH_COVER_MERGE_DIR}/sdk.log"
+      echo "完整日志已留:${GAH_COVER_MERGE_DIR}/sdk.log"
+    fi
     exit 1
   fi
 fi
