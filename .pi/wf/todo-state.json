@@ -1,4 +1,29 @@
 {
+  "(skipped)|code_light:7d26f4acd537..9d091f95247e9d645df6b5a439cbf25a94d8c5c7": {
+    "at": "2026-12-15 03:12",
+    "chars": 85839,
+    "file": "（跳过）",
+    "files": [
+      ".gitignore",
+      ".goreleaser.yaml",
+      "AGENTS.md",
+      "README.md",
+      "README_EN.md",
+      "docs/GUIDE.md",
+      "docs/GUIDE_EN.md",
+      "internal/install/artifact.go",
+      "internal/install/build.go",
+      "internal/install/prebuilt.go",
+      "plugins/tool/tool-image/gocodec.go",
+      "plugins/tool/tool-shell/kernel.go"
+    ],
+    "kind": "code_light",
+    "range": "7d26f4acd537..9d091f95247e9d645df6b5a439cbf25a94d8c5c7",
+    "rule": "code_light：12 文件 / 85839 字符",
+    "run": "20261215-031202-a50188",
+    "sev": "low",
+    "status": "skipped"
+  },
   ".gitignore|gitignore_omission": {
     "file": ".gitignore",
     "first_seen": "2026-12-07 13:38",
