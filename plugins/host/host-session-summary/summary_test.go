@@ -367,6 +367,28 @@ func TestSummaryRaisesBudgetOnEmptyBody(t *testing.T) {
 	}
 }
 
+// 重试用尽仍被截断:错误里报的预算必须是**最后一次实际用的**(配置 400 → 已抬到 Ceiling),
+// 而不是配置原值(2026-12-15 真实报错写的是「当前 400」,与实际请求对不上)。
+func TestSummaryErrorReportsActualBudget(t *testing.T) {
+	p := writeSession(t, sessionJSON(4))
+	cs := &stubCS{infos: []sdk.SessionInfo{{ID: "", Path: p, Frames: 8}}}
+	ll := &stubLLM{
+		replies:  []string{`{"title":"T"}`, `{"title":"T"}`},
+		finishes: []sdk.FinishReason{sdk.FinishReasonLength, sdk.FinishReasonLength},
+	}
+	s := newSvc(t, ll, cs, map[string]any{"max_retries": 1})
+	_, err := s.Summary(context.Background(), "", true)
+	if err == nil {
+		t.Fatal("两次都被截断应报错")
+	}
+	if want := strconv.Itoa(llmjson.Ceiling); !strings.Contains(err.Error(), "已从 400 自动抬档") || !strings.Contains(err.Error(), want) {
+		t.Fatalf("应报出抬档后的实际预算 %s: %v", want, err)
+	}
+	if strings.Contains(err.Error(), "当前 400") {
+		t.Fatalf("不得再报配置原值: %v", err)
+	}
+}
+
 // 正文为空且重试用尽时,错误要能指向病根(不然用户只看到「未找到 JSON 对象」)。
 func TestSummaryEmptyBodyErrorIsDiagnosable(t *testing.T) {
 	p := writeSession(t, sessionJSON(4))

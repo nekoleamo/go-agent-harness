@@ -4,6 +4,7 @@ package llmjson
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -125,6 +126,64 @@ func TestCompleteNeverLowersBudget(t *testing.T) {
 	}
 	if ll.toks[0] != 4096 || ll.toks[1] != 4096 {
 		t.Fatalf("不应改动已超上限的预算: %v", ll.toks)
+	}
+}
+
+// ParseError 里的预算必须是**最后一次实际发出**的那一个(不是配置值,也不是抬了没发出去的值)。
+//
+// 2026-12-15 真实报错:v0.12.0 写「当前 400」而最后一次请求用的是 2048 —— 用户据此
+// 去调 400 这个数字,碰不到真正该看的数。
+func TestParseErrorBudgetIsLastSentBudget(t *testing.T) {
+	cases := []struct {
+		name    string
+		budget  int
+		raised  int
+		pending int
+		cap     int
+		want    string
+	}{
+		{"抬过档且用上", 4096, 400, 0, 0, "最后一次按 4096 token 请求(已从 400 自动抬档)"},
+		{"抬了但重试次数用完", 400, 0, 4096, 0, "最后一次按 400 token 请求;本可自动抬到 4096,但重试次数已用完(调大重试次数或该功能的输出上限)"},
+		{"已到端点自报上限", 400, 0, 0, 400, "最后一次按 400 token 请求(已到该端点自报的单次输出上限)"},
+		{"无预算", 0, 0, 0, 0, ""},
+	}
+	for _, c := range cases {
+		pe := &ParseError{Budget: c.budget, RaisedFrom: c.raised, PendingRaise: c.pending, Cap: c.cap}
+		if got := pe.BudgetText(); got != c.want {
+			t.Fatalf("%s: BudgetText = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// 两次都截断:最后一次用 Ceiling,且抬档轨迹 400 → Ceiling 要能报出来。
+func TestCompleteReportsRaiseUsedByRetry(t *testing.T) {
+	ll := &fakeLLM{
+		replies:  []string{"", ""},
+		finishes: []sdk.FinishReason{sdk.FinishReasonLength, sdk.FinishReasonLength},
+	}
+	_, _, err := Complete(context.Background(), ll, newReq(400), 1, parseOne)
+	var pe *ParseError
+	if !errors.As(err, &pe) {
+		t.Fatalf("应回来 ParseError: %v", err)
+	}
+	if pe.Budget != Ceiling || pe.RaisedFrom != 400 {
+		t.Fatalf("Budget=%d RaisedFrom=%d, want %d/400", pe.Budget, pe.RaisedFrom, Ceiling)
+	}
+	if strings.Contains(pe.BudgetText(), "400 token") {
+		t.Fatalf("不得把抬前的值报成实际值: %q", pe.BudgetText())
+	}
+}
+
+// 重试次数为 0:抬档发生了但没有请求用过它 ⇒ 报「本可抬到」而不是「已抬到」。
+func TestCompletePendingRaiseWhenNoRetryLeft(t *testing.T) {
+	ll := &fakeLLM{replies: []string{""}, finishes: []sdk.FinishReason{sdk.FinishReasonLength}}
+	_, _, err := Complete(context.Background(), ll, newReq(400), 0, parseOne)
+	var pe *ParseError
+	if !errors.As(err, &pe) {
+		t.Fatalf("应回来 ParseError: %v", err)
+	}
+	if pe.Budget != 400 || pe.RaisedFrom != 0 || pe.PendingRaise != Ceiling {
+		t.Fatalf("Budget=%d RaisedFrom=%d Pending=%d, want 400/0/%d", pe.Budget, pe.RaisedFrom, pe.PendingRaise, Ceiling)
 	}
 }
 
@@ -277,7 +336,7 @@ func TestCompleteKeepsDiagnosisWhenRetryFails(t *testing.T) {
 	if !errors.Is(err, boom) {
 		t.Fatalf("应仍能 unwrap 到原错误: %v", err)
 	}
-	if !strings.Contains(err.Error(), "从 400 抬到 2048") {
+	if !strings.Contains(err.Error(), fmt.Sprintf("从 400 抬到 %d", Ceiling)) {
 		t.Fatalf("应写明从多少抬到多少,得: %v", err)
 	}
 	// 不得把抬前预算写成抬后值(旧写法拿 *req.MaxTokens 当「抬到的值」,恰好错一个位置)

@@ -288,7 +288,7 @@ func (s *Service) generate(ctx context.Context, input string) (genOut, error) {
 		// pe.Cap = 端点自报的单次输出上限(未知时 Hint 不报)。
 		hint := llmjson.Hint(pe.Resp, pe.Cap)
 		if llmjson.Truncated(pe.Resp) {
-			hint += fmt.Sprintf("(本功能输出预算由 summary_max_tokens 控制,当前 %d)", s.o.SummaryTokens)
+			hint += "(本功能输出预算由 summary_max_tokens 控制;" + pe.BudgetText() + ")"
 		}
 		return genOut{}, fmt.Errorf("概述输出无法解析为 JSON: %w%s", pe.Err, hint)
 	}

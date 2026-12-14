@@ -22,20 +22,47 @@ import (
 )
 
 // Ceiling 输出空间不够时抬到的预算上限(容纳推理段;正常 JSON 输出 <200 token)。
-const Ceiling = 2048
+//
+// 2026-12-15 由 2048 抬到 4096:v0.12.0 上线后的真实报错里,openrouter/free 这条路由
+// 第二次(2048)仍被截断且**连 `{` 都没写** —— 推理端点的思考段只有上限没有下限,
+// 2048 在部分模型上不够。仍然受端点自报的 MaxOutputTokens 夹取(growBudget)。
+const Ceiling = 4096
 
 // ParseError 正文仍无法解析为 JSON(重试用尽)。
 //
 // 与模型调用失败刻意区分:调用方要分别处理 —— 前者是「模型给了东西但不是 JSON」,
 // 后者是「请求根本没成」,两者的用户可行动项完全不同。
 type ParseError struct {
-	Err  error
-	Resp *sdk.LLMResponse // 最后一次响应(nil = 一次都没拿到)
-	Cap  int              // 夹取升档用的端点自报单次输出上限(0 = 未知)
+	Err          error
+	Resp         *sdk.LLMResponse // 最后一次响应(nil = 一次都没拿到)
+	Cap          int              // 夹取升档用的端点自报单次输出上限(0 = 未知)
+	Budget       int              // 最后一次**实际发出**的请求用的输出预算(0 = 请求未指定预算)
+	RaisedFrom   int              // >0 = 最后一次请求的预算是从这个值自动抬上来的
+	PendingRaise int              // >0 = 已抬到这个值,但重试次数用完、没机会再发
 }
 
 func (e *ParseError) Error() string { return e.Err.Error() }
 func (e *ParseError) Unwrap() error { return e.Err }
+
+// BudgetText 描述**最后一次请求实际用的**输出预算(可直接拼进错误文本;无预算时返回空串)。
+//
+// 为什么不让调用点自己拼配置值(2026-12-15 真实报错):重试抬过档之后,配置值已经
+// 不是实际值 —— v0.12.0 的错误写着「当前 400」,而那次请求实际用的是 2048。
+// 用户据此去调 400 这个数字,调不动真正该看的数。
+func (e *ParseError) BudgetText() string {
+	if e == nil || e.Budget <= 0 {
+		return ""
+	}
+	switch {
+	case e.PendingRaise > 0:
+		return fmt.Sprintf("最后一次按 %d token 请求;本可自动抬到 %d,但重试次数已用完(调大重试次数或该功能的输出上限)", e.Budget, e.PendingRaise)
+	case e.RaisedFrom > 0:
+		return fmt.Sprintf("最后一次按 %d token 请求(已从 %d 自动抬档)", e.Budget, e.RaisedFrom)
+	case e.Cap > 0 && e.Cap <= e.Budget:
+		return fmt.Sprintf("最后一次按 %d token 请求(已到该端点自报的单次输出上限)", e.Budget)
+	}
+	return fmt.Sprintf("最后一次按 %d token 请求", e.Budget)
+}
 
 // OutputSpace 可选能力(类型断言发现,不进 sdk 契约):宿主**本地**(不发起网络)知道
 // 某模型的单次输出上限。实现方只在已有缓存时给值,无缓存返 0 = 未知。
@@ -58,11 +85,23 @@ func Complete[T any](ctx context.Context, ll sdk.LLMService, req *sdk.LLMRequest
 	}
 	var lastErr error
 	var lastResp *sdk.LLMResponse
-	var raisedFrom int // >0 = 确实抬过档(记住抬前的值)
+	var raisedFrom int       // >0 = 确实抬过档(记住抬前的值)
+	initial := budgetOf(req) // 首次请求的预算:用来区分「最后一次真的抬过」与「抬了但没机会发」
+	var sent, pendingRaise int
 	limit := lookupCap(ll, req.Model)
 	for attempt := 0; attempt <= retries; attempt++ {
 		if err := ctx.Err(); err != nil {
 			return zero, lastResp, err
+		}
+		// 记下**这一次实际发出**的预算:req.MaxTokens 会在重试前被抬档改写,
+		// 结束时的请求体已经不是最后一次请求的样子了(2026-12-15 报错就谎报成配置值)。
+		sent = budgetOf(req)
+		if initial > 0 && sent > initial {
+			if raisedFrom == 0 {
+				raisedFrom = initial
+			}
+		} else {
+			raisedFrom = 0
 		}
 		resp, err := ll.Complete(ctx, req, nil)
 		if err != nil {
@@ -71,7 +110,7 @@ func Complete[T any](ctx context.Context, ll sdk.LLMService, req *sdk.LLMRequest
 			// 但只能写**真发生过的事**:没抬过(上限已知且不再宽)就不能说「已把预算抬到 X」
 			// —— 两次请求预算相同时那句话是谎(2026-12-14 审查)。
 			if raisedFrom > 0 {
-				return zero, lastResp, fmt.Errorf("%w (重试时把输出预算从 %d 抬到 %d,仍失败)", err, raisedFrom, *req.MaxTokens)
+				return zero, lastResp, fmt.Errorf("%w (重试时把输出预算从 %d 抬到 %d,仍失败)", err, raisedFrom, sent)
 			}
 			if lastResp != nil && Short(lastResp) {
 				return zero, lastResp, fmt.Errorf("%w (输出空间不够,但预算已无可抬空间:按原预算重试仍失败)", err)
@@ -87,12 +126,27 @@ func Complete[T any](ctx context.Context, ll sdk.LLMService, req *sdk.LLMRequest
 		if req.MaxTokens != nil {
 			if before := *req.MaxTokens; growBudget(req, resp, limit) {
 				raisedFrom = before // 抬**前**的值,错误文案要用它说「从 A 抬到 B」
+				if attempt == retries {
+					// 抬了但已经是最后一次重试:再没有请求会用到这个值,
+					// 不能把它当成「实际用过」写进错误(与前一条同一条纪律)。
+					raisedFrom = 0
+					pendingRaise = *req.MaxTokens
+				}
 			}
 		}
 		req.Messages = append(req.Messages,
 			sdk.LLMMessage{Role: sdk.RoleUser, Content: "输出不是合法 JSON(" + perr.Error() + ")。请只输出 JSON 对象,不要任何解释或代码围栏。"})
 	}
-	return zero, lastResp, &ParseError{Err: lastErr, Resp: lastResp, Cap: limit}
+	return zero, lastResp, &ParseError{Err: lastErr, Resp: lastResp, Cap: limit,
+		Budget: sent, RaisedFrom: raisedFrom, PendingRaise: pendingRaise}
+}
+
+// budgetOf 取请求实际带的输出预算(未指定回 0)。
+func budgetOf(req *sdk.LLMRequest) int {
+	if req == nil || req.MaxTokens == nil {
+		return 0
+	}
+	return *req.MaxTokens
 }
 
 // Truncated 报告「输出确实被预算卡在」。与 Short 的区别:Short 还包含「正文为空但 stop」

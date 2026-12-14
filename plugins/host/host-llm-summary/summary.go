@@ -133,7 +133,7 @@ func (s *Service) Summarize(ctx context.Context, in sdk.SummaryRequest) (string,
 		// 且仅当确实被预算截断。
 		hint := llmjson.Hint(pe.Resp, pe.Cap)
 		if llmjson.Truncated(pe.Resp) {
-			hint += fmt.Sprintf("(本功能输出预算由 summary_max_tokens 控制,当前 %d)", s.o.MaxTokens)
+			hint += "(本功能输出预算由 summary_max_tokens 控制;" + pe.BudgetText() + ")"
 		}
 		return "", fmt.Errorf("摘要输出无法解析为 JSON: %w%s", pe.Err, hint)
 	}
