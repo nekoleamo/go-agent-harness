@@ -131,7 +131,7 @@ need_repo_scripts() {
 
 ver_of() { echo "${1#v}"; }
 
-# file_mtime / newest_mtime:跨 BSD(macOS)与 GNU(Linux)的 mtime 取值。
+# file_mtime / newest_mtime / oldest_mtime:跨 BSD(macOS)与 GNU(Linux)的 mtime 取值。
 # 不用 `-newer` 做判据是因为它在两边语义一致但错误信息更难读;这里显式取秒数。
 file_mtime() {
   stat -f %m "$1" 2>/dev/null || stat -c %Y "$1" 2>/dev/null || echo 0
@@ -139,6 +139,17 @@ file_mtime() {
 newest_mtime() {
   find "$1" -type f -print0 2>/dev/null | xargs -0 stat -f %m 2>/dev/null \
     | sort -rn | head -1 || echo 0
+}
+# oldest_mtime <dir>:目录内最旧文件的 mtime(秒);空目录回 0。
+# 外部插件产物跨四个平台目录取**最旧**那份 —— 只有全部重生成过才算新鲜。
+# 逐文件用 file_mtime 而不是 xargs stat -f:后者在 GNU 上直接失败(静默成空串)。
+oldest_mtime() {
+  local min="" m f
+  while IFS= read -r -d '' f; do
+    m="$(file_mtime "$f")"
+    [ -n "$min" ] && [ "$m" -ge "$min" ] || min="$m"
+  done < <(find "$1" -type f -print0 2>/dev/null)
+  echo "${min:-0}"
 }
 
 # gh_run_field <run> <field>:查 run 的单个字段,瞬时空结果重试。
@@ -156,12 +167,57 @@ gh_run_field() {
   printf 'unknown'
 }
 
+# ───────────────────────────── 共用判据 ─────────────────────────────
+# worktree_dirty 打出一份「该拦发版」的脏项(已过滤 wf 台账目录),无脏项则无输出。
+#
+# preflight 与 do_tag **必须共用这一份口径**(2026-12-14 审查:do_tag 原先仍用裸 `git status
+# --porcelain`,于是 `todo-state.json` 按设计入库 + 每轮被 wf-run 改写 ⇒ `release.sh all`
+# 会在 preflight 绿后卡在 tag 前,报的也是最容易误解的「工作树不干净」)。
+#
+# 只豁免 `.pi/wf/` 下的台账目录(TODO.json/LATEST.json/todo-state.json 等,由 wf-run 每轮写);
+# `.pi/wf.json` **不豁免**(入库的项目配置,写它的是 wf-sync --apply,改了忘提交就该拦)。
+# 改名行必须**新旧路径都在台账目录**才豁免:只看 `$2`(旧路径)的话
+# `R  .pi/wf/a -> docs/a.md` 这种真源码改动会被整行滤掉。
+# 边界:带空格路径在非 `-z` 输出里会被引号包住,`$NF` 分词会错。本仓无空格路径,
+# 若将来出现,这条应改成 `git status --porcelain -z` 逐条解析。
+worktree_dirty() {
+  git status --porcelain | awk '$2 ~ /^\.pi\/wf\// && $NF ~ /^\.pi\/wf\// { next } { print }'
+}
+
+# worktree_exempted 打印**被豁免**的台账脏项(与 worktree_dirty 互补)。
+worktree_exempted() {
+  git status --porcelain | awk '$2 ~ /^\.pi\/wf\// && $NF ~ /^\.pi\/wf\// { print }'
+}
+
+# note_exempted 豁免命中时留一行痕迹(只提示,不拦)。
+#
+# 为什么不能静默丢掉:`.gitignore` 的约定是「wf-run 收尾会自动 stage,提交时带上」——
+# 全靠人记。不提示的话,tag 出去那份树里的 todo-state.json 可能落后若干轮人工裁决,
+# 而 changelog 与 Release 正文对此一字不提(2026-12-14 审查)。
+# 一律用 if,不用 `[ … ] && say`:本脚本是 `set -euo pipefail`(L52),而**函数末条命令**返回
+# 非 0 时,调用它就成了「一个失败的简单命令」⇒ 脚本直接退出。实测(macOS 自带 bash 3.2.57):
+# 函数体只有 `[ 1 -gt 5 ] && echo hi` 时,调完脚本立即退出(rc=1),后续脏判据与 die 都跑不到。
+# 为什么容易试不出来:同一个列表写在**顶层**时不触发(AND-OR list 被 set -e 豁免),
+# 写进函数末条才致命 —— 两种位置的语义不同。if 写法恒返 0,与调用点无关。
+note_exempted() {
+  local n
+  n="$(worktree_exempted | wc -l | tr -d ' ')"
+  if [ "${n:-0}" -gt 0 ]; then
+    say "    提示:.pi/wf/ 台账有 $n 项改动未提交 —— 不拦发版,但**不会随本次 tag 发布**"
+    say "          (若里面有人工裁决要随版:git add .pi/wf/ 后重跑;wf-run 收尾会自动 stage)"
+  fi
+}
+
 # ───────────────────────────── preflight ─────────────────────────────
 # tag 之前的本地闸。这一步拦的是「本地绿是假的 / 本地没绿」。
 preflight() {
   step "preflight · 工作树与产物新鲜度"
-  if [ -n "$(git status --porcelain)" ]; then
-    git status --short | sed 's/^/    /'
+  # 脏判据:与 do_tag 共用 worktree_dirty(豁免 wf 台账目录,理由见该函数头注释)
+  local dirty
+  dirty="$(worktree_dirty)"
+  note_exempted
+  if [ -n "$dirty" ]; then
+    printf '%s\n' "$dirty" | sed 's/^/    /'
     die "工作树不干净。发行要求干净工作树(goreleaser 的 before hooks 会重建入库产物,脏树直接失败)"
   fi
   # web/dist 与 web-src 的新鲜度 —— v0.5.0 的 P0 就是躲在这里。
@@ -175,6 +231,25 @@ preflight() {
   say "    web/dist=$dist_mtime  web-src/src 最新=$src_mtime"
   [ "$dist_mtime" -ge "$src_mtime" ] || die "web/dist 比 web-src/src 旧 ——
   本地护栏跑的是**上一版代码**的产物(v0.5.0 的 P0 正是这样溜过去的)。先跑:bash scripts/gen-web.sh"
+
+  # 外部插件产物(go:embed internal/embed/extplugins/<平台>)的新鲜度 —— 与上面 web/dist 同构的
+  # 一类「本地绿是假的」:goreleaser/CI 每次 gen-extplugins.sh 重生成,而 release.sh 从不重生成。
+  # 产物陈旧时,本地体积门(size-check.sh 直接 go build)与 tests/external_test.go(读 embed 里的
+  # 这份)量到的都是**上一版插件**。判据 = 产物最旧 mtime vs tool-kit 实际链接的源码里最新 mtime;
+  # 源码集用 go list -deps 现取,省掉一张会漂移的手写目录表。
+  local ext_bin_mtime ext_src_mtime m p
+  ext_bin_mtime="$(oldest_mtime internal/embed/extplugins)"
+  ext_src_mtime=0
+  while IFS= read -r p; do
+    m="$(newest_mtime "$p")"
+    [ "${m:-0}" -le "$ext_src_mtime" ] || ext_src_mtime="$m"
+  done < <(go list -deps ./extplugins/tool-kit 2>/dev/null \
+             | sed -n 's#^github.com/nekoleamo/go-agent-harness/##p')
+  say "    extplugins=$ext_bin_mtime  tool-kit 源码最新=$ext_src_mtime"
+  [ "$ext_bin_mtime" -gt 0 ] || die "缺 internal/embed/extplugins/<平台>/ 产物 —— 先跑:bash scripts/gen-extplugins.sh"
+  [ "$ext_bin_mtime" -ge "$ext_src_mtime" ] || die "外部插件产物比 tool-kit 源码旧 ——
+  goreleaser/CI 每次都重生成,本地这份是缓存 ⇒ 体积门与 tests/external_test.go 量的是**上一版插件**。
+  先跑:bash scripts/gen-extplugins.sh"
 
   step "preflight · 静态检查(gate.sh)"
   bash scripts/gate.sh || die "gate.sh 红(gofmt / go vet ×3 / staticcheck ×3)"
@@ -284,12 +359,18 @@ wait_ci() {
 #
 # **清单不手写,按 git 派生**(2026-12-13 再审):手写清单一提交就漂 —— office-admin 是
 # 新增角色(上个 tag 里没有目录),按 §6 的口径"升级即落地",根本不该出现在重放名单里。
-# 这里分三类:
+# 这里分四类:
 #   ① 目录已存在 + 非域包文件(role.yaml/AGENTS.md/skills)有变 → 必须重放;
 #   ② 目录已存在 + 只改了 templates/recipes/ → **拷文件即可**(listAssets 运行时 ReadDir、
 #      RoleSpec 装载时现填索引,所以域包不需要重放);
 #   ③ 上个 tag 里没有这个目录 → 新增角色,升级即落地;
-#   ④ HEAD 里已经没有这个目录 → 角色已下线:留着本地目录不影响新版,删也回不来。
+#   ④ HEAD 里已经没有这个目录 → 角色已下线:重启不会重放它(不要当成①去删),但本地目录
+#      并非无害 —— roles.Store.List 仍把它列为可选角色,host-skills 的 roleSkillDirs 仍扫
+#      它的 skills/ 且排在共享库之前(同名技能压住新版)⇒ 建议自行删掉进 .trash。
+#
+# 路径集必须用 **--no-renames** 取(2026-12-14 修):git 默认开改名检测,「旧角色目录被删 +
+# 新角色目录内容相似」会被归成一条 rename,--name-only 只报新路径 ⇒ 已下线的角色根本
+# 进不了循环(④ 永远是空),新用户头顶留着幽灵角色与压制技能也没人告诉他。
 presetUpgradeNote() {
   local base="${1:-}"
   say ""
@@ -299,7 +380,7 @@ presetUpgradeNote() {
     say "-----------------------------------------------------------"
     return 0
   fi
-  local r files joined
+  local r files joined nonpack
   local -a replay=() copyonly=() added=() retired=()
   while IFS= read -r r; do
     [ -n "$r" ] || continue
@@ -314,13 +395,18 @@ presetUpgradeNote() {
       added+=("$r")
       continue
     fi
-    files="$(git diff --name-only "${base}"..HEAD -- "internal/embed/seed/roles/${r}")"
-    if printf '%s\n' "$files" | grep -vE '/(templates|recipes)/' | grep -q .; then
+    files="$(git diff --no-renames --name-only "${base}"..HEAD -- "internal/embed/seed/roles/${r}")"
+    # 不用 `… | grep -q`(2026-12-15 审查实测):-q 命中即退出,上游 grep/printf 写不动就收到
+    # SIGPIPE,而本脚本是 pipefail ⇒ 整条管道 141 ⇒ if 判假,该角色被**误归** copyonly,
+    # 发版正文就少一条「必须重放」的告知。先取进变量再判空(末尾的 `|| true` 必须
+    # 保留:无匹配时 grep 自己就是 1,不加会被 set -e 直接打断)。
+    nonpack="$(printf '%s\n' "$files" | grep -vE '/(templates|recipes)/' || true)"
+    if [ -n "$nonpack" ]; then
       replay+=("$r")
     else
       copyonly+=("$r")
     fi
-  done < <(git diff --name-only "${base}"..HEAD -- internal/embed/seed/roles | awk -F/ 'NF>=6 {print $5}' | sort -u)
+  done < <(git diff --no-renames --name-only "${base}"..HEAD -- internal/embed/seed/roles | awk -F/ 'NF>=6 {print $5}' | sort -u)
 
   if [ ${#replay[@]} -eq 0 ] && [ ${#copyonly[@]} -eq 0 ] && [ ${#added[@]} -eq 0 ] && [ ${#retired[@]} -eq 0 ]; then
     say "自 ${base} 以来没有预置角色内容变更。"
@@ -331,7 +417,10 @@ presetUpgradeNote() {
   if [ ${#retired[@]} -gt 0 ]; then
     joined="$(IFS=', '; echo "${retired[*]}")"
     say "- **已下线**的预置角色(新版 seed 里没有这个目录,重启不会重放):${joined}"
-    say "  本地目录留着不影响新版;想清理就自己删。**不要**把它当成「要重放」去删 —— 删了也回不来。"
+    say "  但它不是无害的:角色列表仍会列出它,且它的私有技能仍参与索引、**同名时压住新版共享技能**。"
+    say "  建议自行删掉(设置 → 角色 → 删除,进 .trash 可恢复)。**不要**把它当成「要重放」去删"
+    say "  —— 删了不会重放回来(新版压根没有它)。⚠ 若它正是**当前角色**,后端会拒删:先切到"
+    say "  其它角色(或 /role none),再删。"
   fi
   if [ ${#replay[@]} -gt 0 ]; then
     joined="$(IFS=', '; echo "${replay[*]}")"
@@ -358,7 +447,14 @@ presetUpgradeNote() {
 do_tag() {
   [ -n "$TAG" ] || die "用法:release.sh tag <vX.Y.Z> --yes"
   git rev-parse -q --verify "refs/tags/$TAG" >/dev/null 2>&1 && die "tag $TAG 已存在"
-  [ -z "$(git status --porcelain)" ] || die "工作树不干净,不打 tag"
+  # 与 preflight 同一判据(wf 台账目录已豁免);这里自己再判一次:preflight 与 tag 可分开放跑。
+  local dirty
+  dirty="$(worktree_dirty)"
+  note_exempted
+  if [ -n "$dirty" ]; then
+    printf '%s\n' "$dirty" | sed 's/^/    /'
+    die "工作树不干净,不打 tag(已豁免 .pi/wf/ 台账目录)"
+  fi
   git fetch origin master --quiet
   [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/master)" ] \
     || die "本地 HEAD 不等于 origin/master —— 先 push 再打 tag"
@@ -419,9 +515,11 @@ watch_release() {
   [ "$bad" = 0 ] || die "有 workflow 红。修好可用 workflow_dispatch 补发,或按方案 §5 的红线人工判断"
 
   # desktop-latest.json 只由 release-desktop 的 merge job 生成;缺了它 updater 端点会 404。
-  local assets
+  local assets has_latest
   assets="$(gh release view "$TAG" --repo "$GH_REPO" --json assets -q '.assets[].name' 2>/dev/null || true)"
-  printf '%s\n' "$assets" | grep -qx desktop-latest.json \
+  # 同上:不用 `… | grep -qx`(pipefail + SIGPIPE 会让命中变成 141 ⇒ 反向误 die)。
+  has_latest="$(printf '%s\n' "$assets" | grep -x 'desktop-latest.json' || true)"
+  [ -n "$has_latest" ] \
     || die "Release $TAG 没有 desktop-latest.json —— release-desktop 的 merge job 没成功。updater 端点会 404(用户端显示「暂无可用更新」)"
   say "    Release 资产 $(printf '%s\n' "$assets" | grep -c . ) 件,含 desktop-latest.json"
   say ""
@@ -487,7 +585,7 @@ do_mirror() {
 
   # 1) 拉齐 GitHub Release 上的桌面产物(经 gh-proxy;本机直连拉 25MB 级附件会长时间 0 字节停滞)
   step "mirror 1/4 · 按 Release 资产清单拉齐产物 → $dir"
-  mirror_fetch "$dir" "$TAG"
+  mirror_fetch "$dir" "$TAG" || die "按 Release 清单拉取桌面产物失败(此时**还没上传任何东西**,修好后重跑安全)"
 
   # 2) 上传 + 回查匿名直链
   step "mirror 2/4 · 上传桌面附件 + 回查匿名直链"
@@ -531,7 +629,7 @@ do_verify_mirror() {
   if [ -z "$(attach_list "$dir")" ]; then
     need_cmd gh
     say "本地目录里没有桌面临产物 → 先按 Release 资产清单拉齐(走 GH_PROXY)"
-    mirror_fetch "$dir" "$TAG"
+    mirror_fetch "$dir" "$TAG" || die "按 Release 清单拉取失败 —— 核对没有本地副本可比(本命令不写远端;可稍后重试)"
   fi
 
   step "verify-mirror · 逐字节核对(本地 sha256 == Gitee 直链 sha256;不写远端)"
@@ -572,8 +670,7 @@ is_desktop_asset() {
 # 目录**先清空**:它是复用的,上一次发版的包还躺在里面 —— 旧脚本会把它们一并传进本 tag
 # (v0.4.1 首次镜像时,v0.1.7 的两个安装包就被传到了 0.4.1 页面上)。
 mirror_fetch() {
-  local dir="$1" tag="$2" ver names f
-  ver="$(ver_of "$tag")"
+  local dir="$1" tag="$2" names f
   names="$(gh release view "$tag" --repo "$GH_REPO" --json assets -q '.assets[].name' 2>/dev/null || true)"
   names="$(printf '%s\n' "$names" | while IFS= read -r n; do
     [ -n "$n" ] || continue
@@ -586,9 +683,23 @@ mirror_fetch() {
   fi
   # 只删**桌面产物形状**的文件:目录是复用的(GAH_MIRROR_DIR 可以是用户指定目录),
   # 无差别 -delete 会把那里别的东西一起删掉。
+  # 循环体**必须恒返 0**(用 if,不用 `… && …`):本脚本是 `set -euo pipefail`,
+  # 而管道末组件的退出码取自「最后一次执行的循环体命令」。目录里只要有一个**非**桌面产物
+  # 形状的文件被 find 排在最后,`is_desktop_asset … && rm …` 就是 1 ⇒ 管道 1 ⇒ 调用点
+  # (do_mirror 1/4 与 do_verify_mirror 的裸调用)让整个发版脚本无提示退出 rc=1,
+  # **而此刻旧产物已被删、什么都没上传**(2026-12-14 审查用真 is_desktop_asset 复现)。
+  # 兄弟函数 release_asset_names 早就在 done 后写了 `|| true` 挡同一条 —— 两处口径对齐到 if。
+  # ⚠ **管道右侧是子 shell**:里面的 `die`/`exit` 只能终止子 shell,不会停住主脚本
+  # (2026-12-14 审查实测:调用点 `mirror_fetch … || die` 又会禁用函数体内的 errexit,
+  #  于是旧写法即使子 shell 里 exit 1,函数仍继续下载并按末条返 0)。所以必须用 `||`
+  # 把管道状态接住再显式判 —— 删不干净就不能往下走:下一步会把上一版包传进本 tag。
+  local clean_rc=0
   find "$dir" -maxdepth 1 -type f -print | while IFS= read -r old; do
-    is_desktop_asset "$(basename "$old")" && rm -f "$old"
-  done
+    if is_desktop_asset "$(basename "$old")"; then
+      rm -f "$old" || { say "!! 删不掉旧产物 $old(目录只读/无权限?)"; exit 1; }
+    fi
+  done || clean_rc=1
+  [ "$clean_rc" = 0 ] || die "旧产物没删干净 → 停在这里(**未上传任何东西**)。修好目录权限后重跑,重跑安全"
   # 代理前缀:**空格分隔的候选列表,按序试**。未设置 = 默认公共代理;`none`/`direct`/空 = 直连。
   # 为什么是候选列表:公共代理会整片抖动(2026-10-30 发 v0.8.1 实测:同一个
   # checksums-desktop.txt,gh-proxy.com 5 次成功 2 次、ghfast.top 0 次、

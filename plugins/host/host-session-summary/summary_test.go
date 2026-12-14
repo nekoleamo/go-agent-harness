@@ -13,16 +13,22 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nekoleamo/go-agent-harness/internal/llmjson"
 	"github.com/nekoleamo/go-agent-harness/sdk"
 )
 
 // stubLLM 记录调用次数并可编程返回。
+//
+// replies/finishes 非空时按次取(超出长度取最后一条),用于「第一次拿空正文、第二次拿合法 JSON」这类重试用例。
 type stubLLM struct {
-	mu     sync.Mutex
-	calls  int
-	reply  string
-	err    error
-	lastRe *sdk.LLMRequest
+	mu       sync.Mutex
+	calls    int
+	reply    string
+	err      error
+	lastRe   *sdk.LLMRequest
+	replies  []string
+	finishes []sdk.FinishReason
+	toks     []int // 每次调用时的 MaxTokens(值拷贝:重试会改写同一个局部变量)
 }
 
 func (l *stubLLM) RegisterAdapter(sdk.LLMAdapter) sdk.Disposer { return func() {} }
@@ -44,7 +50,18 @@ func (l *stubLLM) Complete(_ context.Context, req *sdk.LLMRequest, _ func(sdk.LL
 	if l.err != nil {
 		return nil, l.err
 	}
-	return &sdk.LLMResponse{Message: sdk.LLMMessage{Role: sdk.RoleAssistant, Content: l.reply}}, nil
+	if req.MaxTokens != nil {
+		l.toks = append(l.toks, *req.MaxTokens)
+	}
+	content := l.reply
+	if n := len(l.replies); n > 0 {
+		content = l.replies[min(l.calls-1, n-1)]
+	}
+	finish := sdk.FinishReasonStop
+	if n := len(l.finishes); n > 0 {
+		finish = l.finishes[min(l.calls-1, n-1)]
+	}
+	return &sdk.LLMResponse{Message: sdk.LLMMessage{Role: sdk.RoleAssistant, Content: content}, FinishReason: finish}, nil
 }
 
 // stubCS 会话服务桩(只实现概述依赖面)。
@@ -318,6 +335,66 @@ func TestSummaryDegradations(t *testing.T) {
 	}
 	if ll.calls != 2 {
 		t.Fatalf("应重试 1 次(共 2 次调用),得 %d", ll.calls)
+	}
+}
+
+// 正文为空(finish_reason=length)= 思考吃光预算:必须抬高输出上限再试,
+// 而不是拿同样预算重发一遍(那样第二次仍然空,用户只看到「未找到 JSON 对象」)。
+func TestSummaryRaisesBudgetOnEmptyBody(t *testing.T) {
+	p := writeSession(t, sessionJSON(4))
+	cs := &stubCS{infos: []sdk.SessionInfo{{ID: "", Path: p, Frames: 8}}}
+	ll := &stubLLM{
+		replies:  []string{"", `{"title":"T","summary":"第二次成功"}`},
+		finishes: []sdk.FinishReason{sdk.FinishReasonLength, sdk.FinishReasonStop},
+	}
+	s := newSvc(t, ll, cs, map[string]any{"max_retries": 1})
+	sum, err := s.Summary(context.Background(), "", true)
+	if err != nil {
+		t.Fatalf("带升档重试应成功: %v", err)
+	}
+	if sum.Text != "第二次成功" {
+		t.Fatalf("summary = %q", sum.Text)
+	}
+	if len(ll.toks) != 2 || ll.toks[0] != 400 || ll.toks[1] != llmjson.Ceiling {
+		t.Fatalf("首次 400、重试应升到上限 %d: %v", llmjson.Ceiling, ll.toks)
+	}
+	// 钉住「升」的方向与量级:只与常量比的话,把 Ceiling 改得比配置值还小(静默降档)照样绿。
+	if ll.toks[1] <= ll.toks[0] {
+		t.Fatalf("重试预算必须高于配置值: %v", ll.toks)
+	}
+	if llmjson.Ceiling < 1024 || llmjson.Ceiling > 4096 {
+		t.Fatalf("升档上限不在合理区间(要容得下推理段、又不能刷 token): %d", llmjson.Ceiling)
+	}
+}
+
+// 正文为空且重试用尽时,错误要能指向病根(不然用户只看到「未找到 JSON 对象」)。
+func TestSummaryEmptyBodyErrorIsDiagnosable(t *testing.T) {
+	p := writeSession(t, sessionJSON(4))
+	cs := &stubCS{infos: []sdk.SessionInfo{{ID: "", Path: p, Frames: 8}}}
+	ll := &stubLLM{replies: []string{""}, finishes: []sdk.FinishReason{sdk.FinishReasonLength}}
+	s := newSvc(t, ll, cs, map[string]any{"max_retries": 0})
+	_, err := s.Summary(context.Background(), "", true)
+	if err == nil {
+		t.Fatal("空正文应报错")
+	}
+	for _, want := range []string{"正文为空", "finish_reason=length", "summary_max_tokens"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("错误应包含 %q: %v", want, err)
+		}
+	}
+
+	// 空正文但 finish_reason=stop:不是预算引起的,不得建议去调配置键
+	ll2 := &stubLLM{replies: []string{""}, finishes: []sdk.FinishReason{sdk.FinishReasonStop}}
+	s2 := newSvc(t, ll2, cs, map[string]any{"max_retries": 0})
+	_, err = s2.Summary(context.Background(), "", true)
+	if err == nil {
+		t.Fatal("空正文应报错")
+	}
+	if !strings.Contains(err.Error(), "finish_reason=stop") {
+		t.Fatalf("应陈述看到的 finish_reason: %v", err)
+	}
+	if strings.Contains(err.Error(), "summary_max_tokens") {
+		t.Fatalf("未被截断时不该建议调配置键: %v", err)
 	}
 }
 

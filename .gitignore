@@ -100,3 +100,19 @@ mobile/android/app/src/main/assets/*.wasm
 .pi/wf/tasks/
 .pi/wf/reviewed.jsonl
 .pi/wf/gate-cache.json
+# 同类本机状态台账(2026-12-14 补漏):这三样都不进库,但**不是同一类东西**,别说成「换机重跑即得」。
+#   - baseline.json:是**累积的存量抑制账**,不是派生物 —— 删掉它 = 已抑制的存量重新当新问题
+#     进入待办(`--no-baseline` 只是本轮绕开判定,不改账)。换机后它就是空的 ⇒ 上一台机器抑制过的
+#     存量在新机器上会重新洗一遍,这是有意的(抑制结论跟着机器走)。
+#   - TODO-debt.json:由本机 `.pi/wf/out/` 下的报告聚合而成,而 **报告目录同样不进库**
+#     ⇒ 换机拿不到源,重建不出同一份债务清单;新机器该按自己的审查结果重新计账。
+#   - reviewed.jsonl / gate-cache.json / state.json / LATEST.* / tasks/ 同上(见上方条目)。
+.pi/wf/baseline.json
+.pi/wf/TODO-debt.json
+# todo-state.json 的「上次复验时间」等元信息:每轮 wf-run 必变(连 no-candidate 也戳),
+# 拆出来单独忽略,免得给入库的裁决台账留 3 行纯机器时间戳。
+.pi/wf/todo-meta.json
+# 说明(不是规则,下面没有对应条目):`.pi/wf/todo-state.json` **故意入库** —— 它含人工裁决
+# (wf-todo.py 的 claim/close/wontfix/reopen 把 owner/note/verified_by=human 只写在这一份里,
+# 重跑重建不出来)。忽略它等于把唯一副本留在单机上,换机/重克隆后已 wontfix 的高危会以新问题
+# 身份回流。代价:wf-run/wf-todo 常改它,工作区会常驻脏 —— wf-run 收尾会自动 stage,提交时带上。

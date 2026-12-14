@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nekoleamo/go-agent-harness/internal/llmjson"
 	"github.com/nekoleamo/go-agent-harness/sdk"
 )
 
@@ -274,24 +275,27 @@ func (s *Service) generate(ctx context.Context, input string) (genOut, error) {
 		Thinking:    sdk.ThinkingOff,
 		ThinkingSet: true,
 	}
-	var lastErr error
-	for attempt := 0; attempt <= s.o.MaxRetries; attempt++ {
-		if ctx.Err() != nil {
-			return genOut{}, ctx.Err()
-		}
-		resp, err := s.ll.Complete(ctx, req, nil)
-		if err != nil {
-			return genOut{}, fmt.Errorf("概述模型调用失败: %w", err)
-		}
-		out, perr := parseSummary(resp.Message.Content)
-		if perr == nil {
-			return out, nil
-		}
-		lastErr = perr
-		req.Messages = append(req.Messages,
-			sdk.LLMMessage{Role: sdk.RoleUser, Content: "输出不是合法 JSON(" + perr.Error() + ")。请只输出 JSON 对象,不要任何解释或代码围栏。"})
+	out, _, err := llmjson.Complete(ctx, s.ll, req, s.o.MaxRetries, parseSummary)
+	if err == nil {
+		return out, nil
 	}
-	return genOut{}, fmt.Errorf("概述输出无法解析为 JSON: %w", lastErr)
+	// 解析失败与调用失败分开报:前者是模型说了话但不是 JSON(可诊断、可调参),
+	// 后者是请求根本没成(网络/凭据/端点问题)。
+	var pe *llmjson.ParseError
+	if errors.As(err, &pe) {
+		// 具体配置键只在**本功能**里点名(memory 抽取的预算是硬编码的,共用 Hint 不点名键);
+		// 且只在「确实被预算截断」时补 —— 正文为空但 stop 的情况给键名是误导。
+		// pe.Cap = 端点自报的单次输出上限(未知时 Hint 不报)。
+		hint := llmjson.Hint(pe.Resp, pe.Cap)
+		if llmjson.Truncated(pe.Resp) {
+			hint += fmt.Sprintf("(本功能输出预算由 summary_max_tokens 控制,当前 %d)", s.o.SummaryTokens)
+		}
+		return genOut{}, fmt.Errorf("概述输出无法解析为 JSON: %w%s", pe.Err, hint)
+	}
+	if ctx.Err() != nil {
+		return genOut{}, err
+	}
+	return genOut{}, fmt.Errorf("概述模型调用失败: %w", err)
 }
 
 // summarySystemPrompt 固定系统提示(要求 JSON、中文、不编造)。

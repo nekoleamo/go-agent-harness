@@ -1,0 +1,743 @@
+{
+  ".gitignore|gitignore_omission": {
+    "file": ".gitignore",
+    "first_seen": "2026-12-07 13:38",
+    "rule": "gitignore_omission",
+    "sev": "medium",
+    "status": "open",
+    "weak_streak": 1,
+    "weak_streak_at": "2026-12-07 13:38"
+  },
+  ".gitignore|把含人工裁决的账本当派生物忽略，唯一副本无留存": {
+    "closed_at": "2026-12-14 15:44",
+    "evidence": "human:已改：todo-state.json 移出忽略列表并入库（人工裁决唯一副本），baseline/debt 仍忽略，注释分开写；_meta 另拆 todo-meta.json",
+    "file": ".gitignore",
+    "first_seen": "2026-12-14 15:17",
+    "note": "已改：todo-state.json 移出忽略列表并入库（人工裁决唯一副本），baseline/debt 仍忽略，注释分开写；_meta 另拆 todo-meta.json",
+    "rule": "把含人工裁决的账本当派生物忽略，唯一副本无留存",
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "human"
+  },
+  ".gitignore|注释承诺的「换机重跑即得/删文件即可重看」与实际读取路径不符": {
+    "closed_at": "2026-12-14 21:20",
+    "evidence": "human:注释改成逐个说清 baseline(累积抑制账,删=存量重当新问题)/TODO-debt(源报告也不进库)/派生件,不再承诺做不到的事",
+    "file": ".gitignore",
+    "first_seen": "2026-12-14 15:17",
+    "note": "注释改成逐个说清 baseline(累积抑制账,删=存量重当新问题)/TODO-debt(源报告也不进库)/派生件,不再承诺做不到的事",
+    "rule": "注释承诺的「换机重跑即得/删文件即可重看」与实际读取路径不符",
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
+  },
+  ".pi/wf.json|gate 只跑根模块测试,跨 module 的测试永远不被门禁覆盖": {
+    "file": ".pi/wf.json",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "gate 只跑根模块测试,跨 module 的测试永远不被门禁覆盖",
+    "sev": "medium",
+    "weak_streak": 1,
+    "weak_streak_at": "2026-12-11 14:10"
+  },
+  ".pi/wf/LATEST.json|把工作流跑批产物提交进库": {
+    "file": ".pi/wf/LATEST.json",
+    "first_seen": "2026-12-12 20:32",
+    "rule": "把工作流跑批产物提交进库",
+    "sev": "low"
+  },
+  "README.md|文档与实现不符：read_recipe 其实会点名当前角色不可见的工具": {
+    "file": "README.md",
+    "first_seen": "2026-12-13 21:34",
+    "rule": "文档与实现不符：read_recipe 其实会点名当前角色不可见的工具",
+    "sev": "medium"
+  },
+  "README.md|文档落点少一层目录:默认导出实际在 <数据根>/memory/exports/": {
+    "file": "README.md",
+    "first_seen": "2026-12-13 21:18",
+    "rule": "文档落点少一层目录:默认导出实际在 <数据根>/memory/exports/",
+    "sev": "low",
+    "status": "open",
+    "weak_streak": 1,
+    "weak_streak_at": "2026-12-13 21:18"
+  },
+  "desktop/mygo/miniwindow.go|inconsistent_state_render": {
+    "file": "desktop/mygo/miniwindow.go",
+    "first_seen": "2026-12-07 13:38",
+    "rule": "inconsistent_state_render",
+    "sev": "medium",
+    "status": "open",
+    "weak_streak": 1,
+    "weak_streak_at": "2026-12-07 13:38"
+  },
+  "desktop/mygo/miniwindow.go|read-copy-unlock-write race in setRestar": {
+    "file": "desktop/mygo/miniwindow.go",
+    "first_seen": "2026-12-06 13:23",
+    "rule": "read-copy-unlock-write race in setRestarting",
+    "sev": "low",
+    "status": "open",
+    "weak_streak": 1,
+    "weak_streak_at": "2026-12-06 13:23"
+  },
+  "desktop/mygo/miniwindow.go|restarting 时正文与状态行矛盾": {
+    "file": "desktop/mygo/miniwindow.go",
+    "first_seen": "2026-12-06 05:28",
+    "rule": "restarting 时正文与状态行矛盾",
+    "sev": "medium",
+    "status": "open",
+    "weak_streak": 1,
+    "weak_streak_at": "2026-12-06 05:28"
+  },
+  "desktop/mygo/miniwindow.go|status color inconsistent with status li": {
+    "file": "desktop/mygo/miniwindow.go",
+    "first_seen": "2026-12-06 13:23",
+    "rule": "status color inconsistent with status line during restart",
+    "sev": "low",
+    "status": "open",
+    "weak_streak": 1,
+    "weak_streak_at": "2026-12-06 13:23"
+  },
+  "desktop/mygo/miniwindow.go|双锁读改写导致重启状态被并发轮询覆盖": {
+    "file": "desktop/mygo/miniwindow.go",
+    "first_seen": "2026-12-06 05:28",
+    "rule": "双锁读改写导致重启状态被并发轮询覆盖",
+    "sev": "medium",
+    "status": "open",
+    "weak_streak": 1,
+    "weak_streak_at": "2026-12-06 05:28"
+  },
+  "desktop/mygo/miniwindow.go|状态圆点缺 restarting 分支": {
+    "file": "desktop/mygo/miniwindow.go",
+    "first_seen": "2026-12-06 05:28",
+    "rule": "状态圆点缺 restarting 分支",
+    "sev": "low",
+    "status": "open",
+    "weak_streak": 1,
+    "weak_streak_at": "2026-12-06 05:28"
+  },
+  "desktop/mygo/miniwindow.go|重启中状态点/文字已改好,但同一帧的正文仍按「失联」渲染,给出可点却无效的建议": {
+    "file": "desktop/mygo/miniwindow.go",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "重启中状态点/文字已改好,但同一帧的正文仍按「失联」渲染,给出可点却无效的建议",
+    "sev": "low"
+  },
+  "desktop/mygo/miniwindow.go|重启态仅改状态行，其余界面仍按失联渲染": {
+    "file": "desktop/mygo/miniwindow.go",
+    "first_seen": "2026-12-06 05:28",
+    "rule": "重启态仅改状态行，其余界面仍按失联渲染",
+    "sev": "low",
+    "status": "open",
+    "weak_streak": 1,
+    "weak_streak_at": "2026-12-06 05:28"
+  },
+  "desktop/mygo/miniwindow_test.go|新断言只否证「不是 Danger」,重启中的正确颜色没被钉住": {
+    "file": "desktop/mygo/miniwindow_test.go",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "新断言只否证「不是 Danger」,重启中的正确颜色没被钉住",
+    "sev": "low"
+  },
+  "desktop/mygo/tray.go|platform_regression": {
+    "file": "desktop/mygo/tray.go",
+    "first_seen": "2026-12-07 13:38",
+    "rule": "platform_regression",
+    "sev": "low"
+  },
+  "desktop/mygo/updatepanel.go|取消按钮在备份窗口内无效": {
+    "file": "desktop/mygo/updatepanel.go",
+    "first_seen": "2026-12-06 05:28",
+    "rule": "取消按钮在备份窗口内无效",
+    "sev": "medium",
+    "status": "open",
+    "weak_streak": 1,
+    "weak_streak_at": "2026-12-06 05:28"
+  },
+  "desktop/mygo/updatepanel.go|提前切入下载态使取消按钮在上下文创建前可见": {
+    "file": "desktop/mygo/updatepanel.go",
+    "first_seen": "2026-12-06 05:28",
+    "rule": "提前切入下载态使取消按钮在上下文创建前可见",
+    "sev": "medium",
+    "status": "open",
+    "weak_streak": 1,
+    "weak_streak_at": "2026-12-06 05:28"
+  },
+  "desktop/mygo/updatepanel_test.go|守卫测试只覆盖原语未覆盖调用点": {
+    "file": "desktop/mygo/updatepanel_test.go",
+    "first_seen": "2026-12-06 05:28",
+    "rule": "守卫测试只覆盖原语未覆盖调用点",
+    "sev": "low",
+    "status": "open",
+    "weak_streak": 1,
+    "weak_streak_at": "2026-12-06 05:28"
+  },
+  "docs/PLUGIN_DEV.md|文档声称的 L2 范围与硬判据实际扫描范围不一致": {
+    "file": "docs/PLUGIN_DEV.md",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "文档声称的 L2 范围与硬判据实际扫描范围不一致",
+    "sev": "low"
+  },
+  "docs/PLUGIN_DEV.md|文档声称的硬判据范围与测试实际扫描范围不一致": {
+    "file": "docs/PLUGIN_DEV.md",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "文档声称的硬判据范围与测试实际扫描范围不一致",
+    "sev": "low"
+  },
+  "docs/PRESET_SKILLS.md|文档与实现不符:skills/ 被归为“必须重放”,实际运行时自动挂载": {
+    "file": "docs/PRESET_SKILLS.md",
+    "first_seen": "2026-12-13 21:18",
+    "rule": "文档与实现不符:skills/ 被归为“必须重放”,实际运行时自动挂载",
+    "sev": "medium",
+    "weak_streak": 1,
+    "weak_streak_at": "2026-12-13 21:18"
+  },
+  "docs/PRESET_SKILLS.md|文档断言与实现不符：留着的旧角色目录会影响新版技能索引": {
+    "file": "docs/PRESET_SKILLS.md",
+    "first_seen": "2026-12-14 07:26",
+    "rule": "文档断言与实现不符：留着的旧角色目录会影响新版技能索引",
+    "sev": "medium",
+    "weak_streak": 1,
+    "weak_streak_at": "2026-12-14 07:26"
+  },
+  "internal/embed/embed_test.go|用例注释的立论与 EnsureSeed 实际语义相反": {
+    "file": "internal/embed/embed_test.go",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "用例注释的立论与 EnsureSeed 实际语义相反",
+    "sev": "low"
+  },
+  "internal/embed/seed/bundle-base.yaml|文档给出的重开路径会触发假停用告警": {
+    "file": "internal/embed/seed/bundle-base.yaml",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "文档给出的重开路径会触发假停用告警",
+    "sev": "medium",
+    "status": "open",
+    "weak_streak": 1,
+    "weak_streak_at": "2026-12-11 14:10"
+  },
+  "internal/embed/seed/roles/coding-master/recipes/review-scan.star|配方在顶层写 for 循环，workflow 的 Starlark 执行期直接拒": {
+    "closed_at": "2026-12-14 07:26",
+    "evidence": "verify:for循环已在main()内，顶层只剩result = main()",
+    "file": "internal/embed/seed/roles/coding-master/recipes/review-scan.star",
+    "first_seen": "2026-12-12 20:32",
+    "rule": "配方在顶层写 for 循环，workflow 的 Starlark 执行期直接拒绝",
+    "sev": "high",
+    "status": "fixed",
+    "verified_by": "deepseek-v4.1-flash-1017",
+    "verify_at": "2026-12-14 07:26",
+    "verify_count": 1,
+    "verify_head": "9d091f95247e",
+    "verify_why": "for循环已在main()内，顶层只剩result = main()"
+  },
+  "internal/embed/seed/roles/office-admin/recipes/minutes.star|文件头声明输出「结论/依据/行动项」骨架，实际只产出议题与结论": {
+    "file": "internal/embed/seed/roles/office-admin/recipes/minutes.star",
+    "first_seen": "2026-12-12 20:32",
+    "rule": "文件头声明输出「结论/依据/行动项」骨架，实际只产出议题与结论",
+    "sev": "low"
+  },
+  "internal/embed/seed/roles/office-admin/recipes/minutes.star|输出字段与自身声明/同角色 SKILL.md 不符": {
+    "file": "internal/embed/seed/roles/office-admin/recipes/minutes.star",
+    "first_seen": "2026-12-12 20:32",
+    "rule": "输出字段与自身声明/同角色 SKILL.md 不符",
+    "sev": "medium"
+  },
+  "internal/embed/seed/roles/office-admin/recipes/minutes.star|配方在真实执行器下必然报错(顶层 for 未被选项放行)": {
+    "closed_at": "2026-12-14 07:26",
+    "evidence": "verify:切块循环移入split_topics()，顶层无for",
+    "file": "internal/embed/seed/roles/office-admin/recipes/minutes.star",
+    "first_seen": "2026-12-12 20:32",
+    "rule": "配方在真实执行器下必然报错(顶层 for 未被选项放行)",
+    "sev": "high",
+    "status": "fixed",
+    "verified_by": "deepseek-v4.1-flash-1017",
+    "verify_at": "2026-12-14 07:26",
+    "verify_count": 1,
+    "verify_head": "9d091f95247e",
+    "verify_why": "切块循环移入split_topics()，顶层无for"
+  },
+  "internal/embed/seed/roles/office-admin/recipes/minutes.star|首段未剔除，把标题行凭空造成为一个议题": {
+    "file": "internal/embed/seed/roles/office-admin/recipes/minutes.star",
+    "first_seen": "2026-12-12 20:32",
+    "rule": "首段未剔除，把标题行凭空造成为一个议题",
+    "sev": "medium"
+  },
+  "internal/embed/seed/roles/office-admin/skills/meeting-minutes/SKILL.md|技能文档的示例输入与配方的解析前提不一致": {
+    "file": "internal/embed/seed/roles/office-admin/skills/meeting-minutes/SKILL.md",
+    "first_seen": "2026-12-12 20:32",
+    "rule": "技能文档的示例输入与配方的解析前提不一致",
+    "sev": "medium"
+  },
+  "internal/embed/seed/roles/tech-writer/recipes/outline.star|配方在真实执行器下必然报错(顶层 for 未被选项放行)": {
+    "closed_at": "2026-12-14 07:26",
+    "evidence": "verify:循环在bucketize()内，顶层只有result = main()",
+    "file": "internal/embed/seed/roles/tech-writer/recipes/outline.star",
+    "first_seen": "2026-12-12 20:32",
+    "rule": "配方在真实执行器下必然报错(顶层 for 未被选项放行)",
+    "sev": "high",
+    "status": "fixed",
+    "verified_by": "deepseek-v4.1-flash-1017",
+    "verify_at": "2026-12-14 07:26",
+    "verify_count": 1,
+    "verify_head": "9d091f95247e",
+    "verify_why": "循环在bucketize()内，顶层只有result = main()"
+  },
+  "internal/llmjson/llmjson.go|抬档不看端点自报的单次输出上限，小上限模型会从「正文为空」变成 400 硬错": {
+    "closed_at": "2026-12-15 00:33",
+    "evidence": "human:OutputSpace 本地断言 + host-llm 只读缓存夹取（211 批）",
+    "file": "internal/llmjson/llmjson.go",
+    "first_seen": "2026-12-15 00:33",
+    "note": "OutputSpace 本地断言 + host-llm 只读缓存夹取（211 批）",
+    "rule": "抬档不看端点自报的单次输出上限，小上限模型会从「正文为空」变成 400 硬错",
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
+  },
+  "internal/llmjson/llmjson.go|重试失败时的错误文案会在「根本没抬档」的情况下谎称抬过": {
+    "closed_at": "2026-12-15 00:33",
+    "evidence": "human:growBudget 返是否真抬、记住抬前值；两条用例反向验证（212 批）",
+    "file": "internal/llmjson/llmjson.go",
+    "first_seen": "2026-12-15 00:33",
+    "note": "growBudget 返是否真抬、记住抬前值；两条用例反向验证（212 批）",
+    "rule": "重试失败时的错误文案会在「根本没抬档」的情况下谎称抬过",
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
+  },
+  "internal/rolepack/rolepack.go|导出不校验自身产物的包上限,自产自不收": {
+    "file": "internal/rolepack/rolepack.go",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "导出不校验自身产物的包上限,自产自不收",
+    "sev": "medium"
+  },
+  "internal/roles/assets.go|写入按 stem 校验、读取按 stem+扩展名校验,长度上限不自洽": {
+    "file": "internal/roles/assets.go",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "写入按 stem 校验、读取按 stem+扩展名校验,长度上限不自洽",
+    "sev": "low"
+  },
+  "internal/roles/assets.go|清单不过滤非法名,导出被杂物文件整体打死": {
+    "file": "internal/roles/assets.go",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "清单不过滤非法名,导出被杂物文件整体打死",
+    "sev": "medium"
+  },
+  "internal/roles/assets.go|过滤大小写不敏感、去后缀大小写敏感 → 名字错位": {
+    "file": "internal/roles/assets.go",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "过滤大小写不敏感、去后缀大小写敏感 → 名字错位",
+    "sev": "low"
+  },
+  "internal/roles/assets.go|过滤大小写不敏感、裁剪大小写敏感": {
+    "file": "internal/roles/assets.go",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "过滤大小写不敏感、裁剪大小写敏感",
+    "sev": "low"
+  },
+  "internal/roles/assets_test.go|断言路径与逃逸落点不符，恒真断言": {
+    "file": "internal/roles/assets_test.go",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "断言路径与逃逸落点不符，恒真断言",
+    "sev": "low"
+  },
+  "internal/tooloffload/store.go|命中分支顺序颠倒：先清理后刷新，自己删掉刚宣布可用的条目": {
+    "closed_at": "2026-12-14 07:26",
+    "evidence": "verify:Chtimes已提到purgeLocked前并检查错误",
+    "file": "internal/tooloffload/store.go",
+    "first_seen": "2026-12-12 20:32",
+    "rule": "命中分支顺序颠倒：先清理后刷新，自己删掉刚宣布可用的条目",
+    "sev": "high",
+    "status": "fixed",
+    "verified_by": "deepseek-v4.1-flash-1017",
+    "verify_at": "2026-12-14 07:26",
+    "verify_count": 1,
+    "verify_head": "9d091f95247e",
+    "verify_why": "Chtimes已提到purgeLocked前并检查错误"
+  },
+  "internal/tooloffload/store.go|注释称清理「不阻塞主路径」，实际每次 Save 同步全目录 ReadDir+St": {
+    "file": "internal/tooloffload/store.go",
+    "first_seen": "2026-12-12 20:32",
+    "rule": "注释称清理「不阻塞主路径」，实际每次 Save 同步全目录 ReadDir+Stat",
+    "sev": "low"
+  },
+  "plugins/adapter/llm-anthropic-compat/anthropic.go|适配器完全忽略 req.MaxTokens，共用的「抬预算重试」在 anthro": {
+    "closed_at": "2026-12-15 00:33",
+    "evidence": "human:request 级预算优先覆盖适配器默认；补 TestRequestMaxTokensOverridesAdapter + 思考档护栏用例（211 批）",
+    "file": "plugins/adapter/llm-anthropic-compat/anthropic.go",
+    "first_seen": "2026-12-15 00:33",
+    "note": "request 级预算优先覆盖适配器默认；补 TestRequestMaxTokensOverridesAdapter + 思考档护栏用例（211 批）",
+    "rule": "适配器完全忽略 req.MaxTokens，共用的「抬预算重试」在 anthropic 兼容端点上恒为无效动作",
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "human"
+  },
+  "plugins/catalogue/catalogue.go|管理域声明与实现冲突:宿主提供且默认启用的插件仍声明 Manage=\"exter": {
+    "file": "plugins/catalogue/catalogue.go",
+    "first_seen": "2026-12-13 21:28",
+    "rule": "管理域声明与实现冲突:宿主提供且默认启用的插件仍声明 Manage=\"external\"",
+    "sev": "medium"
+  },
+  "plugins/host/host-llm/llm.go|MaxOutputTokens 的前缀口径与路由侧不一致，可能夹到另一个模型的更": {
+    "closed_at": "2026-12-15 00:33",
+    "evidence": "human:与路由同判 ID 或 ID+\"-\"；另留 :free 反向前缀（212 批）",
+    "file": "plugins/host/host-llm/llm.go",
+    "first_seen": "2026-12-15 00:33",
+    "note": "与路由同判 ID 或 ID+\"-\"；另留 :free 反向前缀（212 批）",
+    "rule": "MaxOutputTokens 的前缀口径与路由侧不一致，可能夹到另一个模型的更小上限",
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
+  },
+  "plugins/host/host-notices/notices.go|同一目录两套计数口径": {
+    "file": "plugins/host/host-notices/notices.go",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "同一目录两套计数口径",
+    "sev": "low"
+  },
+  "plugins/host/host-notices/notices.go|启动期按「服务能否注入」推断插件未装配，装配顺序导致误报": {
+    "closed_at": "2026-12-14 07:26",
+    "evidence": "verify:Start不再据Inject失败判定停用，改看注册表登记",
+    "file": "plugins/host/host-notices/notices.go",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "启动期按「服务能否注入」推断插件未装配，装配顺序导致误报",
+    "sev": "high",
+    "status": "invalid",
+    "verified_by": "deepseek-v4.1-flash-1017",
+    "verify_at": "2026-12-14 07:26",
+    "verify_count": 1,
+    "verify_head": "9d091f95247e",
+    "verify_why": "Start不再据Inject失败判定停用，改看注册表登记"
+  },
+  "plugins/host/host-notices/notices.go|启动顺序导致的用户可见误报（把「尚未启动」当成「已停用」）": {
+    "closed_at": "2026-12-14 07:26",
+    "evidence": "verify:改为scheduledByRegistry判据，不再以Inject失败当停用",
+    "file": "plugins/host/host-notices/notices.go",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "启动顺序导致的用户可见误报（把「尚未启动」当成「已停用」）",
+    "sev": "high",
+    "status": "fixed",
+    "verified_by": "deepseek-v4.1-flash-1017",
+    "verify_at": "2026-12-14 07:26",
+    "verify_count": 1,
+    "verify_head": "9d091f95247e",
+    "verify_why": "改为scheduledByRegistry判据，不再以Inject失败当停用"
+  },
+  "plugins/host/host-notices/notices.go|读目录的任何错误都当 0,自检在最需要它的时候静默失效": {
+    "file": "plugins/host/host-notices/notices.go",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "读目录的任何错误都当 0,自检在最需要它的时候静默失效",
+    "sev": "low"
+  },
+  "plugins/host/host-session-log/memofeed.go|WaitGroup 的 Add 与 Wait 未序列化(Add-after-Wa": {
+    "file": "plugins/host/host-session-log/memofeed.go",
+    "first_seen": "2026-12-13 21:18",
+    "rule": "WaitGroup 的 Add 与 Wait 未序列化(Add-after-Wait 误用)",
+    "sev": "low"
+  },
+  "plugins/host/host-session-log/memofeed_test.go|用例没有真正覆盖它声称的卸载链（插件那个 memofeed 从未开库）": {
+    "file": "plugins/host/host-session-log/memofeed_test.go",
+    "first_seen": "2026-12-13 21:18",
+    "rule": "用例没有真正覆盖它声称的卸载链（插件那个 memofeed 从未开库）",
+    "sev": "medium"
+  },
+  "plugins/host/host-session-summary/summary.go|诊断后缀对成因做了端点无法支撑的断言，且漏掉截断的非空正文": {
+    "closed_at": "2026-12-14 21:20",
+    "evidence": "human:llmjson.Hint 改为按 finish_reason 分支:截断才谈预算,stop/content_filter 只报事实;非空被截断一支也补了提示",
+    "file": "plugins/host/host-session-summary/summary.go",
+    "first_seen": "2026-12-14 15:17",
+    "note": "llmjson.Hint 改为按 finish_reason 分支:截断才谈预算,stop/content_filter 只报事实;非空被截断一支也补了提示",
+    "rule": "诊断后缀对成因做了端点无法支撑的断言，且漏掉截断的非空正文",
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
+  },
+  "plugins/host/host-session-summary/summary_test.go|新逻辑的下限守卫没有用例钉住（升档条件可被静默改成降档）": {
+    "closed_at": "2026-12-14 21:20",
+    "evidence": "human:TestSummaryRaisesBudgetOnEmptyBody 加两条方向断言(重试>配置值、Ceiling∈[1024,4096]);实测 Ceiling=256 转红,源头侧另有 TestCompleteNeverLowersBudget",
+    "file": "plugins/host/host-session-summary/summary_test.go",
+    "first_seen": "2026-12-14 15:17",
+    "note": "TestSummaryRaisesBudgetOnEmptyBody 加两条方向断言(重试>配置值、Ceiling∈[1024,4096]);实测 Ceiling=256 转红,源头侧另有 TestCompleteNeverLowersBudget",
+    "rule": "新逻辑的下限守卫没有用例钉住（升档条件可被静默改成降档）",
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
+  },
+  "plugins/host/host-tool-offload/offload.go|cache_retain_days 无上限,乘法溢出后静默回落默认保留期": {
+    "file": "plugins/host/host-tool-offload/offload.go",
+    "first_seen": "2026-12-12 20:32",
+    "rule": "cache_retain_days 无上限,乘法溢出后静默回落默认保留期",
+    "sev": "low"
+  },
+  "plugins/host/host-tool-offload/offload.go|分页工具自己的结果会被同一钩子二次分流（单页上限 = 分流预算）": {
+    "file": "plugins/host/host-tool-offload/offload.go",
+    "first_seen": "2026-12-12 20:32",
+    "rule": "分页工具自己的结果会被同一钩子二次分流（单页上限 = 分流预算）",
+    "sev": "medium"
+  },
+  "plugins/host/host-tool-offload/offload.go|取回工具本身未被分流豁免(自引用截断+缓存增殖)": {
+    "file": "plugins/host/host-tool-offload/offload.go",
+    "first_seen": "2026-12-12 20:32",
+    "rule": "取回工具本身未被分流豁免(自引用截断+缓存增殖)",
+    "sev": "medium"
+  },
+  "plugins/host/host-tool-offload/offload.go|取回工具注册失败后仍照常写入 page_hint": {
+    "file": "plugins/host/host-tool-offload/offload.go",
+    "first_seen": "2026-12-12 20:32",
+    "rule": "取回工具注册失败后仍照常写入 page_hint",
+    "sev": "low"
+  },
+  "plugins/host/host-tool-offload/offload.go|落盘失败被静默吞掉（switch 无 default 分支）": {
+    "file": "plugins/host/host-tool-offload/offload.go",
+    "first_seen": "2026-12-12 20:32",
+    "rule": "落盘失败被静默吞掉（switch 无 default 分支）",
+    "sev": "medium"
+  },
+  "plugins/host/host-tools/tools.go|按会话路径未应用分档，按需工具 schema 仍每轮下发": {
+    "closed_at": "2026-12-14 08:23",
+    "evidence": "human:已核：skipLocked() 现被 List 与 ListFor 共同调用，装会话级 filter 时按需档不再全量下发 schema",
+    "file": "plugins/host/host-tools/tools.go",
+    "first_seen": "2026-12-11 14:10",
+    "note": "已核：skipLocked() 现被 List 与 ListFor 共同调用，装会话级 filter 时按需档不再全量下发 schema",
+    "rule": "按会话路径未应用分档，按需工具 schema 仍每轮下发",
+    "sev": "critical",
+    "status": "fixed",
+    "still_streak": 1,
+    "verified_by": "human",
+    "verify_at": "2026-12-14 07:26",
+    "verify_count": 1,
+    "verify_head": "9d091f95247e",
+    "verify_why": "片段止于ListFor读取ctxFilter处，看不到tier/activated判定，无法确认已修"
+  },
+  "plugins/host/host-tools/tools.go|覆盖优先级与实际执行顺序相反，data.core_tools 被 catalog": {
+    "file": "plugins/host/host-tools/tools.go",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "覆盖优先级与实际执行顺序相反，data.core_tools 被 catalogue 抵消",
+    "sev": "medium"
+  },
+  "plugins/tool/tool-session-search/sessionsearch.go|文档与实现不符:注释仍写「默认停用、由 extplugins/tool-basi": {
+    "file": "plugins/tool/tool-session-search/sessionsearch.go",
+    "first_seen": "2026-12-13 21:28",
+    "rule": "文档与实现不符:注释仍写「默认停用、由 extplugins/tool-basic 提供」",
+    "sev": "low"
+  },
+  "plugins/tool/tool-workflow/workflow.go|校验闸与执行链口径不一致（只 parse，漏 resolve 期错误）": {
+    "file": "plugins/tool/tool-workflow/workflow.go",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "校验闸与执行链口径不一致（只 parse，漏 resolve 期错误）",
+    "sev": "medium"
+  },
+  "scripts/release.sh|`find | while` 的循环体末条是 `&&` 列表 ⇒ set -e ": {
+    "closed_at": "2026-12-15 00:33",
+    "evidence": "human:循环体改 if 且恒返 0；三处 mirror_fetch 调用补 || die（215 批）",
+    "file": "scripts/release.sh",
+    "first_seen": "2026-12-15 00:33",
+    "note": "循环体改 if 且恒返 0；三处 mirror_fetch 调用补 || die（215 批）",
+    "rule": "`find | while` 的循环体末条是 `&&` 列表 ⇒ set -e 下 mirror 静默退出（存量缺陷，在本批改的文件里）",
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "human"
+  },
+  "scripts/release.sh|`pipefail` + `grep -q` 的 SIGPIPE 竞态会让需重放": {
+    "closed_at": "2026-12-15 00:33",
+    "evidence": "human:两处改先取变量再判空（末尾 || true）；shellcheck SC2337 归零（217 批）",
+    "file": "scripts/release.sh",
+    "first_seen": "2026-12-15 00:33",
+    "note": "两处改先取变量再判空（末尾 || true）；shellcheck SC2337 归零（217 批）",
+    "rule": "`pipefail` + `grep -q` 的 SIGPIPE 竞态会让需重放的角色被误判成「只需拷文件」",
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
+  },
+  "scripts/release.sh|体积门测的是上一次本地生成的 embed，不是 goreleaser 实际打包的": {
+    "file": "scripts/release.sh",
+    "first_seen": "2026-12-13 21:34",
+    "rule": "体积门测的是上一次本地生成的 embed，不是 goreleaser 实际打包的产物",
+    "sev": "medium",
+    "weak_streak": 1,
+    "weak_streak_at": "2026-12-13 21:34"
+  },
+  "scripts/release.sh|函数头注释与实际分支条数不符": {
+    "file": "scripts/release.sh",
+    "first_seen": "2026-12-14 07:26",
+    "rule": "函数头注释与实际分支条数不符",
+    "sev": "low",
+    "weak_streak": 1,
+    "weak_streak_at": "2026-12-14 07:26"
+  },
+  "scripts/release.sh|发版建议的删除入口在当前角色这一常见状态下会被后端拒": {
+    "closed_at": "2026-12-14 21:20",
+    "evidence": "human:release.sh retired 段与 docs/PRESET_SKILLS.md §6 都补了「若它是当前角色,先切到其它角色或 /role none 再删」",
+    "file": "scripts/release.sh",
+    "first_seen": "2026-12-14 15:17",
+    "note": "release.sh retired 段与 docs/PRESET_SKILLS.md §6 都补了「若它是当前角色,先切到其它角色或 /role none 再删」",
+    "rule": "发版建议的删除入口在当前角色这一常见状态下会被后端拒",
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
+  },
+  "scripts/release.sh|台账豁免只加在 preflight，do_tag 仍用裸脏判据 ⇒ 同一批文件在": {
+    "closed_at": "2026-12-15 00:33",
+    "evidence": "human:抽 worktree_dirty() 供 preflight/do_tag 共用（213 批）",
+    "file": "scripts/release.sh",
+    "first_seen": "2026-12-15 00:33",
+    "note": "抽 worktree_dirty() 供 preflight/do_tag 共用（213 批）",
+    "rule": "台账豁免只加在 preflight，do_tag 仍用裸脏判据 ⇒ 同一批文件在这里 die",
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "human"
+  },
+  "scripts/release.sh|同一类静默退出只剩这一条：`rm -f` 真失败时仍是无提示 rc=1": {
+    "closed_at": "2026-12-15 00:33",
+    "evidence": "human:rm 失败给具名失败；终版靠 || 接管道状态（216 批）",
+    "file": "scripts/release.sh",
+    "first_seen": "2026-12-15 00:33",
+    "note": "rm 失败给具名失败；终版靠 || 接管道状态（216 批）",
+    "rule": "同一类静默退出只剩这一条：`rm -f` 真失败时仍是无提示 rc=1",
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
+  },
+  "scripts/release.sh|新增的下线判定依赖 diff 路径集，git 默认改名检测会隐藏被删角色": {
+    "file": "scripts/release.sh",
+    "first_seen": "2026-12-14 07:26",
+    "rule": "新增的下线判定依赖 diff 路径集，git 默认改名检测会隐藏被删角色",
+    "sev": "medium",
+    "weak_streak": 1,
+    "weak_streak_at": "2026-12-14 07:26"
+  },
+  "scripts/release.sh|注释把 `set -e` 的行为写反，会诱导后人把恒返 0 的 if 改回会中止": {
+    "closed_at": "2026-12-15 00:33",
+    "evidence": "human:注释按实测改（顶层豁免 vs 函数末条致命）；保留 if（215/216 批）",
+    "file": "scripts/release.sh",
+    "first_seen": "2026-12-15 00:33",
+    "note": "注释按实测改（顶层豁免 vs 函数末条致命）；保留 if（215/216 批）",
+    "rule": "注释把 `set -e` 的行为写反，会诱导后人把恒返 0 的 if 改回会中止脚本的 && 写法",
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
+  },
+  "scripts/release.sh|管道子 shell 里的 die 接不住：该守卫在三个调用点全部失效，旧产物没删": {
+    "closed_at": "2026-12-15 00:33",
+    "evidence": "human:clean_rc 显式接管道状态后 die；只读目录实测停住（216 批）",
+    "file": "scripts/release.sh",
+    "first_seen": "2026-12-15 00:33",
+    "note": "clean_rc 显式接管道状态后 die；只读目录实测停住（216 批）",
+    "rule": "管道子 shell 里的 die 接不住：该守卫在三个调用点全部失效，旧产物没删仍会继续上传",
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
+  },
+  "scripts/release.sh|角色目录改名时旧目录不会归入「已下线」，清单会漏报": {
+    "file": "scripts/release.sh",
+    "first_seen": "2026-12-13 21:18",
+    "rule": "角色目录改名时旧目录不会归入「已下线」，清单会漏报",
+    "sev": "low",
+    "status": "open",
+    "weak_streak": 1,
+    "weak_streak_at": "2026-12-13 21:18"
+  },
+  "scripts/release.sh|豁免命中时不留任何痕迹，与 .gitignore 约定的「提交时带上」脱节": {
+    "closed_at": "2026-12-15 00:33",
+    "evidence": "human:worktree_exempted/note_exempted 只提示不拦（214 批）",
+    "file": "scripts/release.sh",
+    "first_seen": "2026-12-15 00:33",
+    "note": "worktree_exempted/note_exempted 只提示不拦（214 批）",
+    "rule": "豁免命中时不留任何痕迹，与 .gitignore 约定的「提交时带上」脱节",
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
+  },
+  "scripts/size-check.sh|抬门与本批实际体积增长不同批，门先松 5 MiB": {
+    "file": "scripts/size-check.sh",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "抬门与本批实际体积增长不同批，门先松 5 MiB",
+    "sev": "medium",
+    "status": "open",
+    "weak_streak": 1,
+    "weak_streak_at": "2026-12-11 14:10"
+  },
+  "tests/domain_boundary_test.go|文件末尾缺换行，提交前门禁直接红": {
+    "file": "tests/domain_boundary_test.go",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "文件末尾缺换行，提交前门禁直接红",
+    "sev": "medium"
+  },
+  "tests/domain_pack_contract_test.go|反向断言调用测试自带的同名重实现，契约侧不存在": {
+    "file": "tests/domain_pack_contract_test.go",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "反向断言调用测试自带的同名重实现，契约侧不存在",
+    "sev": "medium"
+  },
+  "tests/domain_pack_contract_test.go|闸门吞错 + 零命中不失败，契约可静默空转": {
+    "file": "tests/domain_pack_contract_test.go",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "闸门吞错 + 零命中不失败，契约可静默空转",
+    "sev": "medium"
+  },
+  "tests/domain_pack_contract_test.go|零命中仍算通过的契约闸": {
+    "file": "tests/domain_pack_contract_test.go",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "零命中仍算通过的契约闸",
+    "sev": "medium"
+  },
+  "tests/integration_test.go|注释声称显式叠加 host-schedule，实际未装配，卸载断言变空操作": {
+    "file": "tests/integration_test.go",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "注释声称显式叠加 host-schedule，实际未装配，卸载断言变空操作",
+    "sev": "medium"
+  },
+  "tests/notice_e2e_test.go|重复布局字面量，绕开本批新增的唯一锚点": {
+    "file": "tests/notice_e2e_test.go",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "重复布局字面量，绕开本批新增的唯一锚点",
+    "sev": "low"
+  },
+  "tests/session_prefs_e2e_test.go|同类修复未在同文件的兄弟用例落地,Windows 清理噪声仍可判红": {
+    "file": "tests/session_prefs_e2e_test.go",
+    "first_seen": "2026-12-13 21:28",
+    "rule": "同类修复未在同文件的兄弟用例落地,Windows 清理噪声仍可判红",
+    "sev": "low"
+  },
+  "tests/tool_tier_e2e_test.go|成本验收在拿不到 ListAll 时静默跳过（本该 t.Fatal）": {
+    "file": "tests/tool_tier_e2e_test.go",
+    "first_seen": "2026-12-13 21:18",
+    "rule": "成本验收在拿不到 ListAll 时静默跳过（本该 t.Fatal）",
+    "sev": "medium"
+  },
+  "tests/tool_tier_e2e_test.go|文档与实现口径不一致：头部仍写「较 P0 基线降 ≥50%」，实现已是 ≤60%": {
+    "file": "tests/tool_tier_e2e_test.go",
+    "first_seen": "2026-12-13 21:18",
+    "rule": "文档与实现口径不一致：头部仍写「较 P0 基线降 ≥50%」，实现已是 ≤60% 全量",
+    "sev": "low"
+  },
+  "web-src/src/App.vue|任何错误都设 planReady=false,且探测只有一次,失败即永久退场": {
+    "file": "web-src/src/App.vue",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "任何错误都设 planReady=false,且探测只有一次,失败即永久退场",
+    "sev": "medium"
+  },
+  "web-src/src/App.vue|布局仍按默认 BOARD_CARDS(含 plan)持久化,与按 boardId": {
+    "file": "web-src/src/App.vue",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "布局仍按默认 BOARD_CARDS(含 plan)持久化,与按 boardIds 过滤后的卡片集不一致",
+    "sev": "medium"
+  },
+  "web-src/src/App.vue|看板「已隐藏 N/M」的分母换成了 boardIds 长度,但布局仍按 BOAR": {
+    "file": "web-src/src/App.vue",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "看板「已隐藏 N/M」的分母换成了 boardIds 长度,但布局仍按 BOARD_CARDS 收敛",
+    "sev": "low"
+  },
+  "web-src/src/components/SettingsPanel.vue|focus='schedule' 的定位跑在异步 loadSchedules 之": {
+    "file": "web-src/src/components/SettingsPanel.vue",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "focus='schedule' 的定位跑在异步 loadSchedules 之前,段不存在被静默跳过",
+    "sev": "medium"
+  },
+  "web-src/src/components/SettingsPanel.vue|非 503 错误只记 schedErr,schedReady 保持 false ": {
+    "file": "web-src/src/components/SettingsPanel.vue",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "非 503 错误只记 schedErr,schedReady 保持 false → 错误提示随段一起隐藏",
+    "sev": "medium"
+  },
+  "web-src/src/components/SettingsPanel.vue|默认值改 false 后,非 503 的首次加载错误被整段隐藏(错误文案在 v-": {
+    "file": "web-src/src/components/SettingsPanel.vue",
+    "first_seen": "2026-12-11 14:10",
+    "rule": "默认值改 false 后,非 503 的首次加载错误被整段隐藏(错误文案在 v-if 内)",
+    "sev": "medium"
+  }
+}

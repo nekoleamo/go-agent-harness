@@ -285,6 +285,13 @@ func (a *Adapter) Complete(ctx context.Context, req *sdk.LLMRequest, onChunk fun
 	if model == "" {
 		model = defModel
 	}
+	// 请求级预算优先(2026-12-14):此前只认适配器级的 a.maxTokens,于是所有调用方传入的
+	// req.MaxTokens 被静默丢弃 —— 与 llm-openai-compat 的 wire.MaxTokens = req.MaxTokens
+	// 契约不一致,共享的重试升档(llmjson.growBudget 改的正是 req.MaxTokens)在本适配器下
+	// 恒为无效动作。<=0 视为「未指定」,回退适配器默认(与实际行为一致)。
+	if req.MaxTokens != nil && *req.MaxTokens > 0 {
+		maxTokens = *req.MaxTokens
+	}
 	wire := wireReq{Model: model, MaxTokens: maxTokens, Stream: true, Temperature: req.Temperature}
 	// 思考等级映射(low/medium/high → thinking.budget_tokens;off 不发送,兼容不支持端点)
 	switch req.Thinking {
@@ -294,6 +301,12 @@ func (a *Adapter) Complete(ctx context.Context, req *sdk.LLMRequest, onChunk fun
 		wire.Thinking = &wireThinking{Type: "enabled", BudgetTokens: 4096}
 	case sdk.ThinkingHigh:
 		wire.Thinking = &wireThinking{Type: "enabled", BudgetTokens: 16384}
+	}
+	// **Anthropic 要求 max_tokens > thinking.budget_tokens**,否则端点直接 400。请求级预算
+	// 开始生效后这条才真正会被碰(调用方的小预算不再被忽略,共享件抬档也只抬到 2048),
+	// 所以给正文留一块空间:不够就把 max_tokens 抬到 budget + 1024。
+	if wire.Thinking != nil && wire.MaxTokens <= wire.Thinking.BudgetTokens {
+		wire.MaxTokens = wire.Thinking.BudgetTokens + 1024
 	}
 	var system strings.Builder
 	for _, msg := range req.Messages {

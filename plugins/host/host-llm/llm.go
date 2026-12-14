@@ -294,6 +294,50 @@ func (s *Service) SetModel(model string) {
 // provModelsTTL ListAllModels 缓存时长(与适配器模型缓存同量级)。
 const provModelsTTL = 10 * time.Minute
 
+// MaxOutputTokens **只读已有聚合缓存**返回该模型的单次输出上限(0 = 未知)。
+//
+// 为什么不开网络:调用方是后台摘要的失败重试路径(见 internal/llmjson 的 OutputSpace),
+// 为了「抬不抬预算」去打一次 /models 是把诊断做得比任务本身贵。没缓存就报未知 ——
+// 调用方按自己的上限处理,行为与之前一致。
+//
+// 匹配口径与路由侧(`KnownModel`/`completeAdapter`)保持一致:`model == ID` 或
+// `model` 以 `ID + "-"` 开头 —— **不是**裸前缀:裸前缀会把 `glm-4v-flash` 当成 `glm-4`
+// (路由并不这么认),结果夹到一个不相干模型的更小上限、白压掉本次修复的抬档效果
+// (2026-12-14 审查)。
+//
+// 额外保留一条反向前缀 `ID` 以 `model + ":"` 开头:端点 id 常带 `:free` 一类后缀而会话模型名不带。
+func (s *Service) MaxOutputTokens(model string) int {
+	if model == "" {
+		return 0
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.provModelsCache == nil || time.Since(s.provModelsAt) >= provModelsTTL {
+		return 0
+	}
+	hit := 0
+	for _, pl := range s.provModelsCache {
+		for _, m := range pl.Models {
+			if m.MaxOutputTokens <= 0 {
+				continue
+			}
+			if m.ID == model {
+				return m.MaxOutputTokens
+			}
+			if hit != 0 {
+				continue
+			}
+			switch {
+			case strings.HasPrefix(model, m.ID+"-"): // 与路由同判
+				hit = m.MaxOutputTokens
+			case strings.HasPrefix(m.ID, model+":"): // 端点 id 带 :free 类后缀
+				hit = m.MaxOutputTokens
+			}
+		}
+	}
+	return hit
+}
+
 // Providers 全部 provider 运行时视图(文件活跃标记)。
 func (s *Service) Providers() []sdk.ProviderProfile {
 	f, err := providerfile.LoadFile()

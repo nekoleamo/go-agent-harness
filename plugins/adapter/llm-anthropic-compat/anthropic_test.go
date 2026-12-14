@@ -200,6 +200,85 @@ func TestRequestMapping(t *testing.T) {
 	}
 }
 
+// TestRequestMaxTokensOverridesAdapter 请求级预算优先于适配器默认(2026-12-14)。
+//
+// 为什么单写一条:后台摘要的「抬预算重试」(llmjson.growBudget)改的就是 req.MaxTokens,
+// 而本适配器原先只认 a.maxTokens ⇒ 那一步在这类端点上恒为无效动作,失败后 Hint 还建议
+// 用户去调 summary_max_tokens(同样不生效)。用例钉住两条分支:指定时用请求值、未指定时回退默认。
+func TestRequestMaxTokensOverridesAdapter(t *testing.T) {
+	_, a, body := sseServer(t,
+		`{"type":"message_start","message":{"usage":{}}}`,
+		`{"type":"message_delta","delta":{"stop_reason":"end_turn"}}`,
+		`{"type":"message_stop"}`,
+	)
+	mt := 400
+	if _, err := a.Complete(context.Background(), &sdk.LLMRequest{
+		Model: "test-model", MaxTokens: &mt,
+		Messages: []sdk.LLMMessage{{Role: sdk.RoleUser, Content: "x"}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var wire wireReq
+	if err := json.Unmarshal(body.Bytes(), &wire); err != nil {
+		t.Fatal(err)
+	}
+	if wire.MaxTokens != 400 {
+		t.Fatalf("req.MaxTokens 应进 wire,得 %d(适配器默认 4096)", wire.MaxTokens)
+	}
+
+	// 未指定(或 <=0)⇒ 回退适配器默认
+	if _, err := a.Complete(context.Background(), &sdk.LLMRequest{
+		Model: "test-model", MaxTokens: new(int),
+		Messages: []sdk.LLMMessage{{Role: sdk.RoleUser, Content: "x"}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(body.Bytes(), &wire); err != nil {
+		t.Fatal(err)
+	}
+	if wire.MaxTokens != 4096 {
+		t.Fatalf("未指定时应回退适配器默认 4096,得 %d", wire.MaxTokens)
+	}
+}
+
+// max_tokens 与 thinking.budget_tokens 的关系:Anthropic 要求 max_tokens > budget_tokens,
+// 否则端点直接 400。请求级预算开始生效后,小预算 + 思考档会常命中这条(2026-12-14)。
+func TestMaxTokensCoversThinkingBudget(t *testing.T) {
+	mt := func(v int) *int { return &v }
+	cases := []struct {
+		name     string
+		thinking sdk.ThinkingLevel
+		reqTok   *int
+		want     int
+	}{
+		{"High + 小预算抬到 budget+1024", sdk.ThinkingHigh, mt(400), 16384 + 1024},
+		{"Medium + 预算等于 budget 也要抬", sdk.ThinkingMedium, mt(4096), 4096 + 1024},
+		{"Low + 预算已够不动", sdk.ThinkingLow, mt(4096), 4096},
+		{"Off + 小预算原样(不该被思考档干扰)", sdk.ThinkingOff, mt(400), 400},
+		{"未指定预算用适配器默认 4096(不够则抬)", sdk.ThinkingHigh, nil, 16384 + 1024},
+	}
+	for _, c := range cases {
+		_, a, body := sseServer(t,
+			`{"type":"message_start","message":{"usage":{}}}`,
+			`{"type":"message_delta","delta":{"stop_reason":"end_turn"}}`,
+			`{"type":"message_stop"}`,
+		)
+		if _, err := a.Complete(context.Background(), &sdk.LLMRequest{
+			Model: "test-model", Thinking: c.thinking, ThinkingSet: true, MaxTokens: c.reqTok,
+			Messages: []sdk.LLMMessage{{Role: sdk.RoleUser, Content: "x"}}}, nil); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		var wire wireReq
+		if err := json.Unmarshal(body.Bytes(), &wire); err != nil {
+			t.Fatal(err)
+		}
+		if wire.MaxTokens != c.want {
+			t.Fatalf("%s: max_tokens = %d, want %d", c.name, wire.MaxTokens, c.want)
+		}
+		if wire.Thinking != nil && wire.MaxTokens <= wire.Thinking.BudgetTokens {
+			t.Fatalf("%s: max_tokens 必须大于 budget_tokens", c.name)
+		}
+	}
+}
+
 // TestHTTPErrorSurfaced 401 显式报错(不可重试)。
 func TestHTTPErrorSurfaced(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

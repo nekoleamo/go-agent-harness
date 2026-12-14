@@ -8,11 +8,13 @@ package hostmemory
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/nekoleamo/go-agent-harness/internal/llmjson"
 	"github.com/nekoleamo/go-agent-harness/internal/memory"
 	"github.com/nekoleamo/go-agent-harness/internal/prefs"
 	"github.com/nekoleamo/go-agent-harness/sdk"
@@ -132,24 +134,27 @@ func (e *extractor) handle(d sdk.TurnDigest) {
 		Thinking:    sdk.ThinkingOff,
 		ThinkingSet: true,
 	}
-	resp, err := ll.Complete(context.Background(), req, nil)
+	props, _, err := llmjson.Complete(context.Background(), ll, req, 0, memory.ParseProposals)
 	if err != nil {
+		// 解析失败与调用失败分开记:前者模型其实回了话(常见是正文为空/被思考吃掉预算),
+		// 后者请求根本没成。两者共用 TotalFailed,但排障看的是 LastSkipped + Err。
+		var pe *llmjson.ParseError
+		if errors.As(err, &pe) {
+			e.mu.Lock()
+			e.st.TotalFailed++
+			e.st.LastSkipped = "parse"
+			e.mu.Unlock()
+			e.persist()
+			e.record(sdk.MemoryExtractSnapshot{At: now, RuleHit: rule, Model: model, Skipped: "parse",
+				Err: pe.Err.Error() + llmjson.Hint(pe.Resp, pe.Cap)})
+			return
+		}
 		e.mu.Lock()
 		e.st.TotalFailed++
 		e.st.LastSkipped = "llm"
 		e.mu.Unlock()
 		e.persist()
 		e.record(sdk.MemoryExtractSnapshot{At: now, RuleHit: rule, Model: model, Skipped: "llm", Err: err.Error()})
-		return
-	}
-	props, err := memory.ParseProposals(resp.Message.Content)
-	if err != nil {
-		e.mu.Lock()
-		e.st.TotalFailed++
-		e.st.LastSkipped = "parse"
-		e.mu.Unlock()
-		e.persist()
-		e.record(sdk.MemoryExtractSnapshot{At: now, RuleHit: rule, Model: model, Skipped: "parse", Err: err.Error()})
 		return
 	}
 

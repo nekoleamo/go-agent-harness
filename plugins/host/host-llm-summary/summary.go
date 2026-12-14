@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/nekoleamo/go-agent-harness/internal/llmjson"
 	"github.com/nekoleamo/go-agent-harness/internal/redact"
 	"github.com/nekoleamo/go-agent-harness/sdk"
 )
@@ -118,28 +119,28 @@ func (s *Service) Summarize(ctx context.Context, in sdk.SummaryRequest) (string,
 		Thinking:    sdk.ThinkingOff,
 		ThinkingSet: true,
 	}
-	var lastErr error
-	for attempt := 0; attempt <= s.o.MaxRetries; attempt++ {
-		if ctx.Err() != nil {
-			return "", ctx.Err()
+	out, _, err := llmjson.Complete(ctx, s.ll, req, s.o.MaxRetries, parseOut)
+	if err == nil {
+		text := render(out)
+		if strings.TrimSpace(text) == "" {
+			return "", errors.New("摘要内容为空")
 		}
-		resp, err := s.ll.Complete(ctx, req, nil)
-		if err != nil {
-			return "", fmt.Errorf("摘要模型调用失败: %w", err)
-		}
-		out, perr := parseOut(resp.Message.Content)
-		if perr == nil {
-			text := render(out)
-			if strings.TrimSpace(text) == "" {
-				return "", errors.New("摘要内容为空")
-			}
-			return clip(text, in.MaxChars), nil
-		}
-		lastErr = perr
-		req.Messages = append(req.Messages,
-			sdk.LLMMessage{Role: sdk.RoleUser, Content: "输出不是合法 JSON(" + perr.Error() + ")。请只输出 JSON 对象,不要任何解释或代码围栏。"})
+		return clip(text, in.MaxChars), nil
 	}
-	return "", fmt.Errorf("摘要输出无法解析为 JSON: %w", lastErr)
+	var pe *llmjson.ParseError
+	if errors.As(err, &pe) {
+		// 同 host-session-summary:配置键只在本地点名(共用 Hint 不点名),
+		// 且仅当确实被预算截断。
+		hint := llmjson.Hint(pe.Resp, pe.Cap)
+		if llmjson.Truncated(pe.Resp) {
+			hint += fmt.Sprintf("(本功能输出预算由 summary_max_tokens 控制,当前 %d)", s.o.MaxTokens)
+		}
+		return "", fmt.Errorf("摘要输出无法解析为 JSON: %w%s", pe.Err, hint)
+	}
+	if ctx.Err() != nil {
+		return "", err
+	}
+	return "", fmt.Errorf("摘要模型调用失败: %w", err)
 }
 
 // systemPrompt 固定系统提示(严格 JSON、中文、不编造)。

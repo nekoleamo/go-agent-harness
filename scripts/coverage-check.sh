@@ -169,6 +169,9 @@ SKIP="${GAH_COVER_SKIP:-0}"             # 1 = 只测(不校验),用于基线测�
 #   也不算到本包(当时实测 2.8%),而棘轮只挂在父包 72 上,等于这一包无人看守。本批补了
 #   本包直测(表抽取/多表/错误面,实测 24.2%),下限按旧口径留 6pp 余量取 18 ——
 #   不是"漂亮值",是"回退会被逮住"的底线;要往上抬得先补 docx/xlsx 的其他抽取分支。
+#   internal/llmjson(2026-12-14 新增):三处后台 JSON 请求(会话概述/滚动摘要/记忆抽取)共用的
+#   重试与诊断件。建包时实测 91.9%,但未登记时只受 65% 全局下限保护 —— 删掉测试也不会逐包红。
+#   下限按旧口径留 5.9pp 余量取 86;要往上抬得先补 Complete/Hint 的其余分支。
 read -r -d '' MINS <<'EOF'
 core/event 90
 core/ctx 60
@@ -182,6 +185,7 @@ internal/rolepack 85
 internal/skills 81.7
 internal/searchfile 66
 internal/instructions 76
+internal/llmjson 86
 internal/providerfile 72
 internal/kernelsandbox 50
 internal/kernelsandbox@linux 43
