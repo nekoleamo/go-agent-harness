@@ -73,7 +73,9 @@
     "file": "README.md",
     "first_seen": "2026-12-13 21:34",
     "rule": "文档与实现不符：read_recipe 其实会点名当前角色不可见的工具",
-    "sev": "medium"
+    "sev": "medium",
+    "weak_streak": 1,
+    "weak_streak_at": "2026-12-13 21:34"
   },
   "README.md|文档落点少一层目录:默认导出实际在 <数据根>/memory/exports/": {
     "file": "README.md",
@@ -312,6 +314,12 @@
     "status": "fixed",
     "verified_by": "human"
   },
+  "internal/llmjson/llmjson.go|抬档到端点上限时 BudgetText 漏报 Cap": {
+    "file": "internal/llmjson/llmjson.go",
+    "first_seen": "2026-12-25 02:42",
+    "rule": "抬档到端点上限时 BudgetText 漏报 Cap",
+    "sev": "low"
+  },
   "internal/llmjson/llmjson.go|重试失败时的错误文案会在「根本没抬档」的情况下谎称抬过": {
     "closed_at": "2026-12-15 00:33",
     "evidence": "human:growBudget 返是否真抬、记住抬前值；两条用例反向验证（212 批）",
@@ -377,6 +385,18 @@
     "file": "internal/tooloffload/store.go",
     "first_seen": "2026-12-12 20:32",
     "rule": "注释称清理「不阻塞主路径」，实际每次 Save 同步全目录 ReadDir+Stat",
+    "sev": "low"
+  },
+  "plugins/adapter/llm-anthropic-compat/anthropic.go|思考档抬 max_tokens 无上限夹取": {
+    "file": "plugins/adapter/llm-anthropic-compat/anthropic.go",
+    "first_seen": "2026-12-25 02:42",
+    "rule": "思考档抬 max_tokens 无上限夹取",
+    "sev": "medium"
+  },
+  "plugins/adapter/llm-anthropic-compat/anthropic.go|注释与 Ceiling=4096 不符": {
+    "file": "plugins/adapter/llm-anthropic-compat/anthropic.go",
+    "first_seen": "2026-12-25 02:42",
+    "rule": "注释与 Ceiling=4096 不符",
     "sev": "low"
   },
   "plugins/adapter/llm-anthropic-compat/anthropic.go|适配器完全忽略 req.MaxTokens，共用的「抬预算重试」在 anthro": {
@@ -566,6 +586,12 @@
     "sev": "low",
     "status": "fixed",
     "verified_by": "human"
+  },
+  "scripts/release.sh|pipe-early-exit-sigpipe": {
+    "file": "scripts/release.sh",
+    "first_seen": "2026-12-25 02:42",
+    "rule": "pipe-early-exit-sigpipe",
+    "sev": "low"
   },
   "scripts/release.sh|体积门测的是上一次本地生成的 embed，不是 goreleaser 实际打包的": {
     "file": "scripts/release.sh",

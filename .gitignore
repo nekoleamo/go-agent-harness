@@ -116,3 +116,16 @@ mobile/android/app/src/main/assets/*.wasm
 # (wf-todo.py 的 claim/close/wontfix/reopen 把 owner/note/verified_by=human 只写在这一份里,
 # 重跑重建不出来)。忽略它等于把唯一副本留在单机上,换机/重克隆后已 wontfix 的高危会以新问题
 # 身份回流。代价:wf-run/wf-todo 常改它,工作区会常驻脏 —— wf-run 收尾会自动 stage,提交时带上。
+
+# wf 运行态派生物（2026-12-24 U9：与 packnest 同口径；保留 todo-state.json 入库、review-policy.json 为项目配置）
+.pi/wf/backups/
+.pi/wf/loop.json
+.pi/wf/loop.json.bak-*
+.pi/wf/loop.log
+.pi/wf/loop-driver.out
+.pi/wf/loop.lock/
+.pi/wf/classes.json
+.pi/wf/debt-state.json
+.pi/wf/leftovers.json
+.pi/wf/tier-wontfix-*.md
+.pi/wf/*.bak-*
