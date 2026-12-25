@@ -102,7 +102,7 @@ func TestPresetRolesAllRoundTrip(t *testing.T) {
 // TestSkillPackTwoHomes 两个数据根之间互导:A 导出 → B 导入 → B 的技能库能读到。
 func TestSkillPackTwoHomes(t *testing.T) {
 	// —— A 机:造一个技能并导出 ——
-	homeA := t.TempDir()
+	homeA := retryHome(t)
 	t.Setenv("GAH_HOME", homeA)
 	doc := "---\nname: cross-home\ndescription: 跨机互导验证用\n---\n\n这条记忆要能落到另一台机器上。\n"
 	if err := skills.Shared().Write("cross-home", doc, false); err != nil {
@@ -117,7 +117,7 @@ func TestSkillPackTwoHomes(t *testing.T) {
 	}
 
 	// —— B 机:另一个数据根,先确认它**没有**这条技能 ——
-	homeB := t.TempDir()
+	homeB := retryHome(t)
 	t.Setenv("GAH_HOME", homeB)
 	libB := skills.Shared()
 	if libB.Exists("cross-home") {

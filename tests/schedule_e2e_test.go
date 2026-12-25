@@ -98,7 +98,7 @@ func runPlanNow(t *testing.T, sched sdk.ScheduleService, id string) sdk.Schedule
 
 // TestScheduleTriggerRunsRoundAndRecords 触发即走既有回合入口,且产出落会话记录。
 func TestScheduleTriggerRunsRoundAndRecords(t *testing.T) {
-	home := t.TempDir()
+	home := retryHome(t)
 	c, _ := buildScheduleEnv(t, home, "smart", []any{map[string]any{"text": "对账完成", "finish": "stop"}})
 	sched := scheduleSvcOf(t, c)
 
@@ -168,7 +168,7 @@ func TestScheduleTriggerRunsRoundAndRecords(t *testing.T) {
 // 有人值守同档位放行 —— 两侧对照证明归因。
 func TestScheduleUnattendedDeniesDangerousAction(t *testing.T) {
 	// 无人值守:计划触发 → 危险命令被拒,副作用不发生
-	home := t.TempDir()
+	home := retryHome(t)
 	victimA := filepath.Join(t.TempDir(), "victim-a.txt")
 	writeFileT(t, victimA, "keep")
 	cmdA := "rm -rf " + victimA
@@ -203,7 +203,7 @@ func TestScheduleUnattendedDeniesDangerousAction(t *testing.T) {
 	}
 
 	// 有人值守对照:同一档位(open)同一命令 → 必须真正执行
-	home2 := t.TempDir()
+	home2 := retryHome(t)
 	victimB := filepath.Join(t.TempDir(), "victim-b.txt")
 	writeFileT(t, victimB, "keep")
 	// 进 shell 命令的路径必须过 ShellPath(Windows 反斜杠会被 sh 当转义符)。
@@ -226,7 +226,7 @@ func TestScheduleUnattendedDeniesDangerousAction(t *testing.T) {
 
 // TestSchedulePersistsAcrossRestart 计划落盘,重启(重新装配)后保留且下次触发重算。
 func TestSchedulePersistsAcrossRestart(t *testing.T) {
-	home := t.TempDir()
+	home := retryHome(t)
 	c1, reg1 := buildScheduleEnv(t, home, "smart", []any{map[string]any{"text": "noop", "finish": "stop"}})
 	sched1 := scheduleSvcOf(t, c1)
 	added, err := sched1.Add(sdk.Schedule{Name: "每月对账", Cron: "0 8 5 * *", Prompt: "生成月度对账", Enabled: true})
@@ -273,7 +273,7 @@ func TestSchedulePersistsAcrossRestart(t *testing.T) {
 // TestScheduleUnloadLeavesNoResidue 卸载即撤销:循环退出、拒绝新操作、无 goroutine 泄漏。
 func TestScheduleUnloadLeavesNoResidue(t *testing.T) {
 	before := runtime.NumGoroutine()
-	home := t.TempDir()
+	home := retryHome(t)
 	c, reg := buildScheduleEnv(t, home, "smart", []any{map[string]any{"text": "noop", "finish": "stop"}})
 	sched := scheduleSvcOf(t, c)
 	p, err := sched.Add(sdk.Schedule{Name: "清理", Cron: "* * * * *", Prompt: "清理临时文件", Enabled: true})
