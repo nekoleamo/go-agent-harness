@@ -699,10 +699,15 @@
     "verify_why": "backfillOnce 在 Do 内 Add，Close 直接 Wait，片段未见两者序列化"
   },
   "plugins/host/host-session-log/memofeed.go|新增 closing/closed 早退分支无用例": {
+    "closed_at": "2026-12-25 22:06",
+    "evidence": "human:已修 a4d0b87：file_mtime 改 GNU 语法在前+BST 兜底并加跨平台用例 / memofeed closing-closed 补用例 / e2e GAH_HOME 统一 retryHome(t)",
     "file": "plugins/host/host-session-log/memofeed.go",
     "first_seen": "2026-12-25 22:03",
+    "note": "已修 a4d0b87：file_mtime 改 GNU 语法在前+BST 兜底并加跨平台用例 / memofeed closing-closed 补用例 / e2e GAH_HOME 统一 retryHome(t)",
     "rule": "新增 closing/closed 早退分支无用例",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "plugins/host/host-session-log/memofeed_test.go|用例没有真正覆盖它声称的卸载链（插件那个 memofeed 从未开库）": {
     "closed_at": "2026-12-25 12:54",
@@ -883,6 +888,17 @@
     "sev": "medium",
     "status": "fixed",
     "verified_by": "card"
+  },
+  "scripts/release.sh|GNU stat -f 乱码未消除,新鲜度门在 Linux 恒红": {
+    "closed_at": "2026-12-25 22:06",
+    "evidence": "human:已修 a4d0b87：file_mtime 改 GNU 语法在前+BST 兜底并加跨平台用例 / memofeed closing-closed 补用例 / e2e GAH_HOME 统一 retryHome(t)",
+    "file": "scripts/release.sh",
+    "first_seen": "2026-12-25 22:03",
+    "note": "已修 a4d0b87：file_mtime 改 GNU 语法在前+BST 兜底并加跨平台用例 / memofeed closing-closed 补用例 / e2e GAH_HOME 统一 retryHome(t)",
+    "rule": "GNU stat -f 乱码未消除,新鲜度门在 Linux 恒红",
+    "sev": "high",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "scripts/release.sh|`find | while` 的循环体末条是 `&&` 列表 ⇒ set -e ": {
     "closed_at": "2026-12-15 00:33",
@@ -1083,10 +1099,15 @@
     "verified_by": "human"
   },
   "scripts/release.sh|跨平台 mtime 取值靠 exit-code 兜底，GNU 上死代码导致新鲜度": {
+    "closed_at": "2026-12-25 22:06",
+    "evidence": "human:已修 a4d0b87：file_mtime 改 GNU 语法在前+BST 兜底并加跨平台用例 / memofeed closing-closed 补用例 / e2e GAH_HOME 统一 retryHome(t)",
     "file": "scripts/release.sh",
     "first_seen": "2026-12-25 22:03",
+    "note": "已修 a4d0b87：file_mtime 改 GNU 语法在前+BST 兜底并加跨平台用例 / memofeed closing-closed 补用例 / e2e GAH_HOME 统一 retryHome(t)",
     "rule": "跨平台 mtime 取值靠 exit-code 兜底，GNU 上死代码导致新鲜度门恒真放行",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "scripts/size-check.sh|抬门与本批实际体积增长不同批，门先松 5 MiB": {
     "file": "scripts/size-check.sh",
@@ -1156,10 +1177,15 @@
     "verify_why": "行80-83 对 checked==0 调用 t.Fatal，零命中即红"
   },
   "tests/integration_test.go|兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点": {
+    "closed_at": "2026-12-25 22:06",
+    "evidence": "human:已修 a4d0b87：file_mtime 改 GNU 语法在前+BST 兜底并加跨平台用例 / memofeed closing-closed 补用例 / e2e GAH_HOME 统一 retryHome(t)",
     "file": "tests/integration_test.go",
     "first_seen": "2026-12-25 22:03",
+    "note": "已修 a4d0b87：file_mtime 改 GNU 语法在前+BST 兜底并加跨平台用例 / memofeed closing-closed 补用例 / e2e GAH_HOME 统一 retryHome(t)",
     "rule": "兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "tests/integration_test.go|注释声称显式叠加 host-schedule，实际未装配，卸载断言变空操作": {
     "closed_at": "2026-12-25 12:44",
@@ -1176,16 +1202,26 @@
     "verify_why": "第265-266行已显式启用host-schedule/tool-schedule,非空操作"
   },
   "tests/memory_autoextract_e2e_test.go|兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点": {
+    "closed_at": "2026-12-25 22:06",
+    "evidence": "human:已修 a4d0b87：file_mtime 改 GNU 语法在前+BST 兜底并加跨平台用例 / memofeed closing-closed 补用例 / e2e GAH_HOME 统一 retryHome(t)",
     "file": "tests/memory_autoextract_e2e_test.go",
     "first_seen": "2026-12-25 22:03",
+    "note": "已修 a4d0b87：file_mtime 改 GNU 语法在前+BST 兜底并加跨平台用例 / memofeed closing-closed 补用例 / e2e GAH_HOME 统一 retryHome(t)",
     "rule": "兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "tests/memory_autorecall_e2e_test.go|兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点": {
+    "closed_at": "2026-12-25 22:06",
+    "evidence": "human:已修 a4d0b87：file_mtime 改 GNU 语法在前+BST 兜底并加跨平台用例 / memofeed closing-closed 补用例 / e2e GAH_HOME 统一 retryHome(t)",
     "file": "tests/memory_autorecall_e2e_test.go",
     "first_seen": "2026-12-25 22:03",
+    "note": "已修 a4d0b87：file_mtime 改 GNU 语法在前+BST 兜底并加跨平台用例 / memofeed closing-closed 补用例 / e2e GAH_HOME 统一 retryHome(t)",
     "rule": "兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "tests/notice_e2e_test.go|重复布局字面量，绕开本批新增的唯一锚点": {
     "closed_at": "2026-12-25 14:35",
@@ -1199,16 +1235,26 @@
     "verified_by": "human"
   },
   "tests/role_tier_stack_test.go|兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点": {
+    "closed_at": "2026-12-25 22:06",
+    "evidence": "human:已修 a4d0b87：file_mtime 改 GNU 语法在前+BST 兜底并加跨平台用例 / memofeed closing-closed 补用例 / e2e GAH_HOME 统一 retryHome(t)",
     "file": "tests/role_tier_stack_test.go",
     "first_seen": "2026-12-25 22:03",
+    "note": "已修 a4d0b87：file_mtime 改 GNU 语法在前+BST 兜底并加跨平台用例 / memofeed closing-closed 补用例 / e2e GAH_HOME 统一 retryHome(t)",
     "rule": "兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "tests/session_prefs_e2e_test.go|兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点": {
+    "closed_at": "2026-12-25 22:06",
+    "evidence": "human:已修 a4d0b87：file_mtime 改 GNU 语法在前+BST 兜底并加跨平台用例 / memofeed closing-closed 补用例 / e2e GAH_HOME 统一 retryHome(t)",
     "file": "tests/session_prefs_e2e_test.go",
     "first_seen": "2026-12-25 22:03",
+    "note": "已修 a4d0b87：file_mtime 改 GNU 语法在前+BST 兜底并加跨平台用例 / memofeed closing-closed 补用例 / e2e GAH_HOME 统一 retryHome(t)",
     "rule": "兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "tests/session_prefs_e2e_test.go|同类修复未在同文件的兄弟用例落地,Windows 清理噪声仍可判红": {
     "closed_at": "2026-12-25 15:35",
@@ -1227,22 +1273,37 @@
     "verify_why": "片段未展示兄弟用例已做的清理修复，无法确认 Windows 噪声已处理"
   },
   "tests/summary_upgrade_e2e_test.go|兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点": {
+    "closed_at": "2026-12-25 22:06",
+    "evidence": "human:已修 a4d0b87：file_mtime 改 GNU 语法在前+BST 兜底并加跨平台用例 / memofeed closing-closed 补用例 / e2e GAH_HOME 统一 retryHome(t)",
     "file": "tests/summary_upgrade_e2e_test.go",
     "first_seen": "2026-12-25 22:03",
+    "note": "已修 a4d0b87：file_mtime 改 GNU 语法在前+BST 兜底并加跨平台用例 / memofeed closing-closed 补用例 / e2e GAH_HOME 统一 retryHome(t)",
     "rule": "兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "tests/tool_schema_budget_test.go|兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点": {
+    "closed_at": "2026-12-25 22:06",
+    "evidence": "human:已修 a4d0b87：file_mtime 改 GNU 语法在前+BST 兜底并加跨平台用例 / memofeed closing-closed 补用例 / e2e GAH_HOME 统一 retryHome(t)",
     "file": "tests/tool_schema_budget_test.go",
     "first_seen": "2026-12-25 22:03",
+    "note": "已修 a4d0b87：file_mtime 改 GNU 语法在前+BST 兜底并加跨平台用例 / memofeed closing-closed 补用例 / e2e GAH_HOME 统一 retryHome(t)",
     "rule": "兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "tests/tool_tier_e2e_test.go|兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点": {
+    "closed_at": "2026-12-25 22:06",
+    "evidence": "human:已修 a4d0b87：file_mtime 改 GNU 语法在前+BST 兜底并加跨平台用例 / memofeed closing-closed 补用例 / e2e GAH_HOME 统一 retryHome(t)",
     "file": "tests/tool_tier_e2e_test.go",
     "first_seen": "2026-12-25 22:03",
+    "note": "已修 a4d0b87：file_mtime 改 GNU 语法在前+BST 兜底并加跨平台用例 / memofeed closing-closed 补用例 / e2e GAH_HOME 统一 retryHome(t)",
     "rule": "兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "tests/tool_tier_e2e_test.go|成本验收在拿不到 ListAll 时静默跳过（本该 t.Fatal）": {
     "closed_at": "2026-12-25 12:54",
@@ -1268,10 +1329,15 @@
     "weak_streak_at": "2026-12-13 21:18"
   },
   "tests/worktree_isolation_e2e_test.go|兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点": {
+    "closed_at": "2026-12-25 22:06",
+    "evidence": "human:已修 a4d0b87：file_mtime 改 GNU 语法在前+BST 兜底并加跨平台用例 / memofeed closing-closed 补用例 / e2e GAH_HOME 统一 retryHome(t)",
     "file": "tests/worktree_isolation_e2e_test.go",
     "first_seen": "2026-12-25 22:03",
+    "note": "已修 a4d0b87：file_mtime 改 GNU 语法在前+BST 兜底并加跨平台用例 / memofeed closing-closed 补用例 / e2e GAH_HOME 统一 retryHome(t)",
     "rule": "兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "web-src/src/App.vue|任何错误都设 planReady=false,且探测只有一次,失败即永久退场": {
     "closed_at": "2026-12-25 12:44",
