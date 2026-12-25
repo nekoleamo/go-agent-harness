@@ -1223,11 +1223,27 @@
     "status": "fixed",
     "verified_by": "human"
   },
+  "tests/memory_e2e_test.go|同类漏点：GAH_HOME 仍用 t.TempDir，未走 retryHome": {
+    "closed_at": "2026-12-25 23:34",
+    "evidence": "human:已修本轮二轮回流：GAH_HOME 写法统一 retryHome(t)",
+    "file": "tests/memory_e2e_test.go",
+    "first_seen": "2026-12-25 23:33",
+    "note": "已修本轮二轮回流：GAH_HOME 写法统一 retryHome(t)",
+    "rule": "同类漏点：GAH_HOME 仍用 t.TempDir，未走 retryHome",
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "human"
+  },
   "tests/notice_e2e_test.go|同类漏点：GAH_HOME 仍用 t.TempDir，未走 retryHome": {
+    "closed_at": "2026-12-25 23:34",
+    "evidence": "human:已修本轮二轮回流：GAH_HOME 写法统一 retryHome(t)",
     "file": "tests/notice_e2e_test.go",
     "first_seen": "2026-12-25 23:33",
+    "note": "已修本轮二轮回流：GAH_HOME 写法统一 retryHome(t)",
     "rule": "同类漏点：GAH_HOME 仍用 t.TempDir，未走 retryHome",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "tests/notice_e2e_test.go|重复布局字面量，绕开本批新增的唯一锚点": {
     "closed_at": "2026-12-25 14:35",
@@ -1252,10 +1268,15 @@
     "verified_by": "human"
   },
   "tests/sandbox_sync_e2e_test.go|GAH_HOME 数据根未换用 retryHome，同文件同类站点漏改": {
+    "closed_at": "2026-12-25 23:34",
+    "evidence": "human:已修本轮二轮回流：GAH_HOME 写法统一 retryHome(t)",
     "file": "tests/sandbox_sync_e2e_test.go",
     "first_seen": "2026-12-25 23:33",
+    "note": "已修本轮二轮回流：GAH_HOME 写法统一 retryHome(t)",
     "rule": "GAH_HOME 数据根未换用 retryHome，同文件同类站点漏改",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "tests/session_prefs_e2e_test.go|兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点": {
     "closed_at": "2026-12-25 22:06",
