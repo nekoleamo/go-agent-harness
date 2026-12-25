@@ -78,10 +78,26 @@
     "weak_streak_at": "2026-12-11 14:10"
   },
   ".pi/wf/LATEST.json|把工作流跑批产物提交进库": {
+    "closed_at": "2026-12-25 14:35",
+    "evidence": "human:a7af5b2：.gitignore 忽略运行态派生物，当前仅 todo-state 入库",
     "file": ".pi/wf/LATEST.json",
     "first_seen": "2026-12-12 20:32",
+    "note": "a7af5b2：.gitignore 忽略运行态派生物，当前仅 todo-state 入库",
     "rule": "把工作流跑批产物提交进库",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
+  },
+  "?|": {
+    "closed_at": "2026-12-25 14:35",
+    "evidence": "card:review-20261212-191851-56b62e.json",
+    "file": "?",
+    "first_seen": "2026-12-12 20:32",
+    "note": "已在 d039ae0(审查批 1/3)改为 def main() + 顶层 result = main();本轮核对无误。",
+    "rule": "",
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "card"
   },
   "README.md|文档与实现不符：read_recipe 其实会点名当前角色不可见的工具": {
     "file": "README.md",
@@ -155,10 +171,15 @@
     "weak_streak_at": "2026-12-06 05:28"
   },
   "desktop/mygo/miniwindow.go|重启中状态点/文字已改好,但同一帧的正文仍按「失联」渲染,给出可点却无效的建议": {
+    "closed_at": "2026-12-25 14:35",
+    "evidence": "human:d409321：重启中正文走 restarting 分支",
     "file": "desktop/mygo/miniwindow.go",
     "first_seen": "2026-12-11 14:10",
+    "note": "d409321：重启中正文走 restarting 分支",
     "rule": "重启中状态点/文字已改好,但同一帧的正文仍按「失联」渲染,给出可点却无效的建议",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "desktop/mygo/miniwindow.go|重启态仅改状态行，其余界面仍按失联渲染": {
     "file": "desktop/mygo/miniwindow.go",
@@ -170,16 +191,31 @@
     "weak_streak_at": "2026-12-06 05:28"
   },
   "desktop/mygo/miniwindow_test.go|新断言只否证「不是 Danger」,重启中的正确颜色没被钉住": {
+    "closed_at": "2026-12-25 14:35",
+    "evidence": "human:d409321：断言改为确切等于 TextMuted",
     "file": "desktop/mygo/miniwindow_test.go",
     "first_seen": "2026-12-11 14:10",
+    "note": "d409321：断言改为确切等于 TextMuted",
     "rule": "新断言只否证「不是 Danger」,重启中的正确颜色没被钉住",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "desktop/mygo/tray.go|platform_regression": {
+    "closed_at": "2026-12-25 15:35",
+    "evidence": "human:规则仅写 platform_regression 无具体缺陷描述；核对 buildTray 创建失败已有日志+兜底(L102-106)，无定位到的可复现平台回归",
     "file": "desktop/mygo/tray.go",
     "first_seen": "2026-12-07 13:38",
+    "note": "规则仅写 platform_regression 无具体缺陷描述；核对 buildTray 创建失败已有日志+兜底(L102-106)，无定位到的可复现平台回归",
     "rule": "platform_regression",
-    "sev": "low"
+    "sev": "low",
+    "status": "wontfix",
+    "still_streak": 1,
+    "verified_by": "human",
+    "verify_at": "2026-12-25 14:38",
+    "verify_count": 1,
+    "verify_head": "1dd3bc2",
+    "verify_why": "片段未给出缺陷描述与平台差异，无法判定该回归是否仍存在"
   },
   "desktop/mygo/updatepanel.go|取消按钮在备份窗口内无效": {
     "file": "desktop/mygo/updatepanel.go",
@@ -209,16 +245,26 @@
     "weak_streak_at": "2026-12-06 05:28"
   },
   "docs/PLUGIN_DEV.md|文档声称的 L2 范围与硬判据实际扫描范围不一致": {
+    "closed_at": "2026-12-25 14:35",
+    "evidence": "human:d409321：文档范围与实际扫描面（core/sdk/plugins/internal/web/tui）对齐",
     "file": "docs/PLUGIN_DEV.md",
     "first_seen": "2026-12-11 14:10",
+    "note": "d409321：文档范围与实际扫描面（core/sdk/plugins/internal/web/tui）对齐",
     "rule": "文档声称的 L2 范围与硬判据实际扫描范围不一致",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "docs/PLUGIN_DEV.md|文档声称的硬判据范围与测试实际扫描范围不一致": {
+    "closed_at": "2026-12-25 14:35",
+    "evidence": "human:d409321：domain_boundary_test scanRoots 补 tui，文档注明 web-src 靠评审",
     "file": "docs/PLUGIN_DEV.md",
     "first_seen": "2026-12-11 14:10",
+    "note": "d409321：domain_boundary_test scanRoots 补 tui，文档注明 web-src 靠评审",
     "rule": "文档声称的硬判据范围与测试实际扫描范围不一致",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "docs/PRESET_SKILLS.md|文档与实现不符:skills/ 被归为“必须重放”,实际运行时自动挂载": {
     "file": "docs/PRESET_SKILLS.md",
@@ -237,10 +283,15 @@
     "weak_streak_at": "2026-12-14 07:26"
   },
   "internal/embed/embed_test.go|用例注释的立论与 EnsureSeed 实际语义相反": {
+    "closed_at": "2026-12-25 14:35",
+    "evidence": "human:d409321：注释改为 EnsureSeed 老用户 seed-version 更高则备份后覆盖",
     "file": "internal/embed/embed_test.go",
     "first_seen": "2026-12-11 14:10",
+    "note": "d409321：注释改为 EnsureSeed 老用户 seed-version 更高则备份后覆盖",
     "rule": "用例注释的立论与 EnsureSeed 实际语义相反",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "internal/embed/seed/bundle-base.yaml|文档给出的重开路径会触发假停用告警": {
     "file": "internal/embed/seed/bundle-base.yaml",
@@ -266,10 +317,15 @@
     "verify_why": "for循环已在main()内，顶层只剩result = main()"
   },
   "internal/embed/seed/roles/office-admin/recipes/minutes.star|文件头声明输出「结论/依据/行动项」骨架，实际只产出议题与结论": {
+    "closed_at": "2026-12-25 14:35",
+    "evidence": "human:653ecf6：配方已产出 议题/结论/依据/行动项 四键",
     "file": "internal/embed/seed/roles/office-admin/recipes/minutes.star",
     "first_seen": "2026-12-12 20:32",
+    "note": "653ecf6：配方已产出 议题/结论/依据/行动项 四键",
     "rule": "文件头声明输出「结论/依据/行动项」骨架，实际只产出议题与结论",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "internal/embed/seed/roles/office-admin/recipes/minutes.star|输出字段与自身声明/同角色 SKILL.md 不符": {
     "closed_at": "2026-12-25 12:53",
@@ -316,10 +372,15 @@
     "verify_why": "第25行split('议题:')[1:]已剔除首个抬头段"
   },
   "internal/embed/seed/roles/office-admin/skills/meeting-minutes/SKILL.md|技能文档的示例输入与配方的解析前提不一致": {
+    "closed_at": "2026-12-25 15:35",
+    "evidence": "human:核对：minutes.star 653ecf6 已支持无「议题:」时按行切分，示例自然记录得 count=2，文档与配方一致",
     "file": "internal/embed/seed/roles/office-admin/skills/meeting-minutes/SKILL.md",
     "first_seen": "2026-12-12 20:32",
+    "note": "核对：minutes.star 653ecf6 已支持无「议题:」时按行切分，示例自然记录得 count=2，文档与配方一致",
     "rule": "技能文档的示例输入与配方的解析前提不一致",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "internal/embed/seed/roles/tech-writer/recipes/outline.star|配方在真实执行器下必然报错(顶层 for 未被选项放行)": {
     "closed_at": "2026-12-14 07:26",
@@ -347,10 +408,20 @@
     "verified_by": "human"
   },
   "internal/llmjson/llmjson.go|抬档到端点上限时 BudgetText 漏报 Cap": {
+    "closed_at": "2026-12-25 15:35",
+    "evidence": "human:710214a：Cap 分支先于 RaisedFrom，抬到上限也报端点上限；补表内用例",
     "file": "internal/llmjson/llmjson.go",
     "first_seen": "2026-12-25 02:42",
+    "note": "710214a：Cap 分支先于 RaisedFrom，抬到上限也报端点上限；补表内用例",
     "rule": "抬档到端点上限时 BudgetText 漏报 Cap",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "still_streak": 1,
+    "verified_by": "human",
+    "verify_at": "2026-12-25 14:38",
+    "verify_count": 1,
+    "verify_head": "1dd3bc2",
+    "verify_why": "BudgetText 的 RaisedFrom 分支先于 Cap 分支，抬到上限仍不报端点上限"
   },
   "internal/llmjson/llmjson.go|重试失败时的错误文案会在「根本没抬档」的情况下谎称抬过": {
     "closed_at": "2026-12-15 00:33",
@@ -378,10 +449,15 @@
     "verify_why": "行163-166新增 buf.Len()>MaxPackBytes 自检并报最大成员"
   },
   "internal/roles/assets.go|写入按 stem 校验、读取按 stem+扩展名校验,长度上限不自洽": {
+    "closed_at": "2026-12-25 14:35",
+    "evidence": "human:d039ae0：ReadRecipe 只校验 stem，与 SaveRecipe 同口径",
     "file": "internal/roles/assets.go",
     "first_seen": "2026-12-11 14:10",
+    "note": "d039ae0：ReadRecipe 只校验 stem，与 SaveRecipe 同口径",
     "rule": "写入按 stem 校验、读取按 stem+扩展名校验,长度上限不自洽",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "internal/roles/assets.go|清单不过滤非法名,导出被杂物文件整体打死": {
     "closed_at": "2026-12-25 12:44",
@@ -398,22 +474,37 @@
     "verify_why": "ListTemplates/ListRecipes 均以 ValidateAssetName 过滤非法名"
   },
   "internal/roles/assets.go|过滤大小写不敏感、去后缀大小写敏感 → 名字错位": {
+    "closed_at": "2026-12-25 14:35",
+    "evidence": "human:d039ae0：ListRecipes 过滤与裁剪同用大小写敏感 RecipeExt",
     "file": "internal/roles/assets.go",
     "first_seen": "2026-12-11 14:10",
+    "note": "d039ae0：ListRecipes 过滤与裁剪同用大小写敏感 RecipeExt",
     "rule": "过滤大小写不敏感、去后缀大小写敏感 → 名字错位",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "internal/roles/assets.go|过滤大小写不敏感、裁剪大小写敏感": {
+    "closed_at": "2026-12-25 14:35",
+    "evidence": "human:d039ae0：ListRecipes 过滤与裁剪同用大小写敏感 RecipeExt",
     "file": "internal/roles/assets.go",
     "first_seen": "2026-12-11 14:10",
+    "note": "d039ae0：ListRecipes 过滤与裁剪同用大小写敏感 RecipeExt",
     "rule": "过滤大小写不敏感、裁剪大小写敏感",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "internal/roles/assets_test.go|断言路径与逃逸落点不符，恒真断言": {
+    "closed_at": "2026-12-25 14:35",
+    "evidence": "human:d409321：恒真断言改为按真实落点 + 合法名真落盘",
     "file": "internal/roles/assets_test.go",
     "first_seen": "2026-12-11 14:10",
+    "note": "d409321：恒真断言改为按真实落点 + 合法名真落盘",
     "rule": "断言路径与逃逸落点不符，恒真断言",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "internal/tooloffload/store.go|命中分支顺序颠倒：先清理后刷新，自己删掉刚宣布可用的条目": {
     "closed_at": "2026-12-14 07:26",
@@ -430,10 +521,18 @@
     "verify_why": "Chtimes已提到purgeLocked前并检查错误"
   },
   "internal/tooloffload/store.go|注释称清理「不阻塞主路径」，实际每次 Save 同步全目录 ReadDir+St": {
+    "closed_at": "2026-12-25 14:38",
+    "evidence": "verify:注释已改为明确同步清理并说明不上后台 goroutine，与 Save 实现一致",
     "file": "internal/tooloffload/store.go",
     "first_seen": "2026-12-12 20:32",
     "rule": "注释称清理「不阻塞主路径」，实际每次 Save 同步全目录 ReadDir+Stat",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "deepseek-v4.1-flash",
+    "verify_at": "2026-12-25 14:38",
+    "verify_count": 1,
+    "verify_head": "1dd3bc2",
+    "verify_why": "注释已改为明确同步清理并说明不上后台 goroutine，与 Save 实现一致"
   },
   "plugins/adapter/llm-anthropic-compat/anthropic.go|思考档抬 max_tokens 无上限夹取": {
     "closed_at": "2026-12-25 12:54",
@@ -485,6 +584,17 @@
     "status": "fixed",
     "verified_by": "human"
   },
+  "plugins/adapter/llm-anthropic-compat/anthropic_test.go|Low 档等值边界与适配器级自定义 maxTokens×thinking 组合未": {
+    "closed_at": "2026-12-25 15:35",
+    "evidence": "human:710214a：补 Low+1024 等值边界与适配器级 maxTokens=2048 用例",
+    "file": "plugins/adapter/llm-anthropic-compat/anthropic_test.go",
+    "first_seen": "2026-12-25 15:31",
+    "note": "710214a：补 Low+1024 等值边界与适配器级 maxTokens=2048 用例",
+    "rule": "Low 档等值边界与适配器级自定义 maxTokens×thinking 组合未测",
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
+  },
   "plugins/adapter/llm-anthropic-compat/anthropic_test.go|缩档等值边界缺测试用例": {
     "closed_at": "2026-12-25 13:30",
     "evidence": "human:已修（2866205）：表里补 Medium+2048（budget 1024）/ Medium+2047（不发 thinking）两条边界用例",
@@ -523,10 +633,15 @@
     "verified_by": "human"
   },
   "plugins/host/host-notices/notices.go|同一目录两套计数口径": {
+    "closed_at": "2026-12-25 14:35",
+    "evidence": "human:d409321：countScheduleFilesE 与 host-schedule loadPlans 同一判据",
     "file": "plugins/host/host-notices/notices.go",
     "first_seen": "2026-12-11 14:10",
+    "note": "d409321：countScheduleFilesE 与 host-schedule loadPlans 同一判据",
     "rule": "同一目录两套计数口径",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "plugins/host/host-notices/notices.go|启动期按「服务能否注入」推断插件未装配，装配顺序导致误报": {
     "closed_at": "2026-12-14 07:26",
@@ -557,16 +672,31 @@
     "verify_why": "改为scheduledByRegistry判据，不再以Inject失败当停用"
   },
   "plugins/host/host-notices/notices.go|读目录的任何错误都当 0,自检在最需要它的时候静默失效": {
+    "closed_at": "2026-12-25 14:35",
+    "evidence": "human:d409321：countScheduleFilesE 读目录失败 slog.Warn 留痕",
     "file": "plugins/host/host-notices/notices.go",
     "first_seen": "2026-12-11 14:10",
+    "note": "d409321：countScheduleFilesE 读目录失败 slog.Warn 留痕",
     "rule": "读目录的任何错误都当 0,自检在最需要它的时候静默失效",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "plugins/host/host-session-log/memofeed.go|WaitGroup 的 Add 与 Wait 未序列化(Add-after-Wa": {
+    "closed_at": "2026-12-25 15:35",
+    "evidence": "human:710214a：backfillOnce 在 m.mu 内查 closing/closed 再 Add，Close 先置 closing 再 Wait",
     "file": "plugins/host/host-session-log/memofeed.go",
     "first_seen": "2026-12-13 21:18",
+    "note": "710214a：backfillOnce 在 m.mu 内查 closing/closed 再 Add，Close 先置 closing 再 Wait",
     "rule": "WaitGroup 的 Add 与 Wait 未序列化(Add-after-Wait 误用)",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "still_streak": 1,
+    "verified_by": "human",
+    "verify_at": "2026-12-25 14:38",
+    "verify_count": 1,
+    "verify_head": "1dd3bc2",
+    "verify_why": "backfillOnce 在 Do 内 Add，Close 直接 Wait，片段未见两者序列化"
   },
   "plugins/host/host-session-log/memofeed_test.go|用例没有真正覆盖它声称的卸载链（插件那个 memofeed 从未开库）": {
     "closed_at": "2026-12-25 12:54",
@@ -606,10 +736,20 @@
     "verified_by": "human"
   },
   "plugins/host/host-tool-offload/offload.go|cache_retain_days 无上限,乘法溢出后静默回落默认保留期": {
+    "closed_at": "2026-12-25 15:35",
+    "evidence": "human:核对：parseConfig 已夹取 maxRetainDays=3650 并报错（L249-254）",
     "file": "plugins/host/host-tool-offload/offload.go",
     "first_seen": "2026-12-12 20:32",
+    "note": "核对：parseConfig 已夹取 maxRetainDays=3650 并报错（L249-254）",
     "rule": "cache_retain_days 无上限,乘法溢出后静默回落默认保留期",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "still_streak": 1,
+    "verified_by": "human",
+    "verify_at": "2026-12-25 14:38",
+    "verify_count": 1,
+    "verify_head": "1dd3bc2",
+    "verify_why": "仅见 maxRetainDays 常量，未见 parseConfig 夹取，无法确认溢出已消除"
   },
   "plugins/host/host-tool-offload/offload.go|分页工具自己的结果会被同一钩子二次分流（单页上限 = 分流预算）": {
     "closed_at": "2026-12-25 12:44",
@@ -640,10 +780,18 @@
     "verify_why": "第95行已豁免 resultPageToolName"
   },
   "plugins/host/host-tool-offload/offload.go|取回工具注册失败后仍照常写入 page_hint": {
+    "closed_at": "2026-12-25 14:38",
+    "evidence": "verify:仅在 err==nil && havePageTool 时写 OffloadID/page_hint；无取回工具走 MarkUncached",
     "file": "plugins/host/host-tool-offload/offload.go",
     "first_seen": "2026-12-12 20:32",
     "rule": "取回工具注册失败后仍照常写入 page_hint",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "deepseek-v4.1-flash",
+    "verify_at": "2026-12-25 14:38",
+    "verify_count": 1,
+    "verify_head": "1dd3bc2",
+    "verify_why": "仅在 err==nil && havePageTool 时写 OffloadID/page_hint；无取回工具走 MarkUncached"
   },
   "plugins/host/host-tool-offload/offload.go|落盘失败被静默吞掉（switch 无 default 分支）": {
     "closed_at": "2026-12-25 12:44",
@@ -690,10 +838,20 @@
     "verify_why": "先落 catalogue 再落 config 的 SetCore/SetDeferred，配置优先级生效"
   },
   "plugins/tool/tool-session-search/sessionsearch.go|文档与实现不符:注释仍写「默认停用、由 extplugins/tool-basi": {
+    "closed_at": "2026-12-25 15:35",
+    "evidence": "human:710214a：注释改为「2026-12-13 起回宿主默认提供(enabled: true)」与 catalogue 对齐",
     "file": "plugins/tool/tool-session-search/sessionsearch.go",
     "first_seen": "2026-12-13 21:28",
+    "note": "710214a：注释改为「2026-12-13 起回宿主默认提供(enabled: true)」与 catalogue 对齐",
     "rule": "文档与实现不符:注释仍写「默认停用、由 extplugins/tool-basic 提供」",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "still_streak": 1,
+    "verified_by": "human",
+    "verify_at": "2026-12-25 14:38",
+    "verify_count": 1,
+    "verify_head": "1dd3bc2",
+    "verify_why": "44-45 行注释仍称内嵌实现停用、由 extplugins/tool-basic 加载"
   },
   "plugins/tool/tool-workflow/workflow.go|校验闸与执行链口径不一致（只 parse，漏 resolve 期错误）": {
     "closed_at": "2026-12-25 12:44",
@@ -708,6 +866,17 @@
     "verify_count": 1,
     "verify_head": "a7af5b2",
     "verify_why": "CheckScript 改用 SourceProgramOptions，含 resolve 阶段检查"
+  },
+  "scripts/release.sh|/bin/cat 单点钉路径：无防护收益且破坏可移植性": {
+    "closed_at": "2026-12-25 15:35",
+    "evidence": "card:review-20261225-151929-99c587.json",
+    "file": "scripts/release.sh",
+    "first_seen": "2026-12-25 15:31",
+    "note": "已修 710214a：还原裸 cat（T3 路径钉住保持 defer）",
+    "rule": "/bin/cat 单点钉路径：无防护收益且破坏可移植性",
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "card"
   },
   "scripts/release.sh|`find | while` 的循环体末条是 `&&` 列表 ⇒ set -e ": {
     "closed_at": "2026-12-15 00:33",
@@ -731,6 +900,50 @@
     "status": "fixed",
     "verified_by": "human"
   },
+  "scripts/release.sh|for p in $pfs 未关 glob 展开": {
+    "closed_at": "2026-12-25 15:35",
+    "evidence": "card:review-20261225-151929-99c587.json",
+    "file": "scripts/release.sh",
+    "first_seen": "2026-12-25 15:31",
+    "note": "已修 710214a：set -f 包住空格分词循环，避免 glob 展开",
+    "rule": "for p in $pfs 未关 glob 展开",
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "card"
+  },
+  "scripts/release.sh|go list 失败时新鲜度门静默放行": {
+    "closed_at": "2026-12-25 14:35",
+    "evidence": "human:1dd3bc2：go list 失败不放行新鲜度门",
+    "file": "scripts/release.sh",
+    "first_seen": "2026-12-25 03:02",
+    "note": "1dd3bc2：go list 失败不放行新鲜度门",
+    "rule": "go list 失败时新鲜度门静默放行",
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "human"
+  },
+  "scripts/release.sh|go list 部分输出+失败被 || true 吞掉，新鲜度门用残缺源码集放行": {
+    "closed_at": "2026-12-25 15:35",
+    "evidence": "card:review-20261225-151929-99c587.json",
+    "file": "scripts/release.sh",
+    "first_seen": "2026-12-25 15:31",
+    "note": "已修 710214a：去掉 || true，go list 失败直接 die",
+    "rule": "go list 部分输出+失败被 || true 吞掉，新鲜度门用残缺源码集放行",
+    "sev": "high",
+    "status": "fixed",
+    "verified_by": "card"
+  },
+  "scripts/release.sh|newest_mtime 仍用 xargs stat -f %m，GNU/bus": {
+    "closed_at": "2026-12-25 15:35",
+    "evidence": "card:review-20261225-151929-99c587.json",
+    "file": "scripts/release.sh",
+    "first_seen": "2026-12-25 15:31",
+    "note": "已修 710214a：newest_mtime 改逐文件 file_mtime（跨 BSD/GNU）取 max，与 oldest_mtime 同构",
+    "rule": "newest_mtime 仍用 xargs stat -f %m，GNU/bus",
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "card"
+  },
   "scripts/release.sh|pipe-early-exit-sigpipe": {
     "closed_at": "2026-12-25 13:31",
     "evidence": "card:review-20261225-030203-c4c8db.json",
@@ -738,6 +951,28 @@
     "first_seen": "2026-12-25 02:42",
     "note": "已修：head -1 改 sed -n 1p，避免 pipefail+SIGPIPE",
     "rule": "pipe-early-exit-sigpipe",
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "card"
+  },
+  "scripts/release.sh|tool-pinning-gap": {
+    "closed_at": "2026-12-25 14:35",
+    "evidence": "card:review-20261225-030203-c4c8db.json",
+    "file": "scripts/release.sh",
+    "first_seen": "2026-12-25 03:02",
+    "note": "已修：cat 改 /bin/cat（其余 mkdir/curl 按 T3 defer 留）",
+    "rule": "tool-pinning-gap",
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "card"
+  },
+  "scripts/release.sh|unquoted-word-split": {
+    "closed_at": "2026-12-25 14:35",
+    "evidence": "card:review-20261225-030203-c4c8db.json",
+    "file": "scripts/release.sh",
+    "first_seen": "2026-12-25 03:02",
+    "note": "已修：内层 URL 改单引号 ${url}，不再裸变量拆词",
+    "rule": "unquoted-word-split",
     "sev": "low",
     "status": "fixed",
     "verified_by": "card"
@@ -923,16 +1158,31 @@
     "verify_why": "第265-266行已显式启用host-schedule/tool-schedule,非空操作"
   },
   "tests/notice_e2e_test.go|重复布局字面量，绕开本批新增的唯一锚点": {
+    "closed_at": "2026-12-25 14:35",
+    "evidence": "human:d409321：目录改经 sdk.ScheduleDir() 并断言布局",
     "file": "tests/notice_e2e_test.go",
     "first_seen": "2026-12-11 14:10",
+    "note": "d409321：目录改经 sdk.ScheduleDir() 并断言布局",
     "rule": "重复布局字面量，绕开本批新增的唯一锚点",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "tests/session_prefs_e2e_test.go|同类修复未在同文件的兄弟用例落地,Windows 清理噪声仍可判红": {
+    "closed_at": "2026-12-25 15:35",
+    "evidence": "human:710214a：两处 GAH_HOME 改用 retryHome(t)，与同文件兄弟用例一致",
     "file": "tests/session_prefs_e2e_test.go",
     "first_seen": "2026-12-13 21:28",
+    "note": "710214a：两处 GAH_HOME 改用 retryHome(t)，与同文件兄弟用例一致",
     "rule": "同类修复未在同文件的兄弟用例落地,Windows 清理噪声仍可判红",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "still_streak": 1,
+    "verified_by": "human",
+    "verify_at": "2026-12-25 14:38",
+    "verify_count": 1,
+    "verify_head": "1dd3bc2",
+    "verify_why": "片段未展示兄弟用例已做的清理修复，无法确认 Windows 噪声已处理"
   },
   "tests/tool_tier_e2e_test.go|成本验收在拿不到 ListAll 时静默跳过（本该 t.Fatal）": {
     "closed_at": "2026-12-25 12:54",
@@ -986,10 +1236,15 @@
     "verify_why": "watch(boardIds, immediate:true)会立即normalize并按boardIds落盘"
   },
   "web-src/src/App.vue|看板「已隐藏 N/M」的分母换成了 boardIds 长度,但布局仍按 BOAR": {
+    "closed_at": "2026-12-25 14:35",
+    "evidence": "human:9d428ee：watch(boardIds) 用 normalizeBoard 收敛落盘，分母与布局同口径",
     "file": "web-src/src/App.vue",
     "first_seen": "2026-12-11 14:10",
+    "note": "9d428ee：watch(boardIds) 用 normalizeBoard 收敛落盘，分母与布局同口径",
     "rule": "看板「已隐藏 N/M」的分母换成了 boardIds 长度,但布局仍按 BOARD_CARDS 收敛",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "web-src/src/components/SettingsPanel.vue|focus='schedule' 的定位跑在异步 loadSchedules 之": {
     "closed_at": "2026-12-25 12:53",
