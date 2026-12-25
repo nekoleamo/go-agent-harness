@@ -83,7 +83,7 @@ func sandboxOf(t *testing.T, c sdk.Ctx) sdk.Sandbox {
 
 // TestSandboxSyncE2EStartFromPrefs 启动即按 prefs 恢复开关(与 config 默认相反也要生效)。
 func TestSandboxSyncE2EStartFromPrefs(t *testing.T) {
-	t.Setenv("GAH_HOME", t.TempDir())
+	t.Setenv("GAH_HOME", retryHome(t))
 	off := false
 	prefs.SetSandboxSync(off)
 	c := buildSyncEnv(t, true) // config 默认开

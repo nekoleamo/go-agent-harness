@@ -137,6 +137,26 @@ func TestMemofeedBackfill(t *testing.T) {
 	}
 }
 
+// TestMemofeedBackfillAfterClose Close 之后 backfillOnce 必须走 closing/closed 早退：
+// 不得 Add-after-Wait panic，也不得在已卸载状态下新建 mnemo.db。
+func TestMemofeedBackfillAfterClose(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("GAH_HOME", home)
+	dir := filepath.Join(home, "sessions")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "proj-old.jsonl"), []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mf := newMemofeed(func(string) {})
+	mf.Close() // closing + closed 都置位
+	mf.backfillOnce(dir)
+	if _, err := os.Stat(memostore.Path()); !os.IsNotExist(err) {
+		t.Fatalf("Close 后 backfillOnce 不该开库/建库: %v", err)
+	}
+}
+
 // TestPluginStartAndDispose 插件生命周期:Start(无 data.path = 内存)→ 落盘打开库 →
 // Disposer 把写入器与库一起关掉。批 3（2026-12-25）：改为用 lg.Acquire 得到的实例 Append，
 // 走插件自己那个 memofeed（之前另建实例 → 插件 mf 从未开库，dis 里的 mf.Close 是空转）。

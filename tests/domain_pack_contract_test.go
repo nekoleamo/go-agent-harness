@@ -123,7 +123,7 @@ func TestSeedRoleTemplatesWithinCap(t *testing.T) {
 // （role.yaml + AGENTS.md + skills + templates + recipes，零 Go 代码），导入后角色可用、
 // 模板能读、配方能读到且能解析。
 func TestDomainPackWithoutGoCode(t *testing.T) {
-	t.Setenv("GAH_HOME", t.TempDir())
+	t.Setenv("GAH_HOME", retryHome(t))
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	add := func(name, body string) {

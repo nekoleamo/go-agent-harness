@@ -133,11 +133,15 @@ ver_of() { echo "${1#v}"; }
 
 # file_mtime / newest_mtime / oldest_mtime:跨 BSD(macOS)与 GNU(Linux)的 mtime 取值。
 # 不用 `-newer` 做判据是因为它在两边语义一致但错误信息更难读;这里显式取秒数。
+# 2026-12-25：**GNU 语法在前**。GNU 的 `stat -f` 是 --file-system，`%m` 会被当成第一个
+# 文件名：rc=1 但真实文件仍打 6 行文件系统信息到 stdout → 命令替换捕获乱码，m 非数字，
+# 新鲜度门在 Linux 恒 die（该类第三次复发）。BSD 对 `-c` 干净报错 rc=1 才回退 `-f %m`，
+# 两端均单文件语义、无跨行输出。
 file_mtime() {
-  stat -f %m "$1" 2>/dev/null || stat -c %Y "$1" 2>/dev/null || echo 0
+  stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0
 }
 newest_mtime() {
-  # 逐文件用 file_mtime（跨 BSD/GNU，含 stat -c %Y 兜底）：xargs stat -f 在 GNU 上输出乱码/空，
+  # 逐文件用 file_mtime（跨 BSD/GNU，GNU 语法在前）：xargs stat -f 在 GNU 上输出乱码/空，
   # 而空串被 `|| echo 0` 改成 0 → 新鲜度门恒真放行。与 oldest_mtime 同构，无管道无 SIGPIPE。
   local max="" m f
   while IFS= read -r -d '' f; do

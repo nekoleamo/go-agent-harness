@@ -235,7 +235,7 @@ func vueComponents(t *testing.T) map[string]string {
 // 而本用例的主战场正是命令面(9 条命令式能力全在 host-internal-commands)。
 func buildDesktopGuardCtx(t *testing.T) sdk.Ctx {
 	t.Helper()
-	t.Setenv("GAH_HOME", t.TempDir())
+	t.Setenv("GAH_HOME", retryHome(t))
 	logger := slog.New(slog.DiscardHandler)
 	c := ctx.New(logger, event.New(logger))
 	reg := plugin.New()

@@ -96,7 +96,7 @@ func emitText(onChunk func(ev sdk.LLMStreamEvent) error, text string) (*sdk.LLMR
 // buildIsolationEnv 装配隔离 e2e 环境(工作区 = ws;返回全部相关服务)。
 func buildIsolationEnv(t *testing.T, ws string) sdk.Ctx {
 	t.Helper()
-	t.Setenv("GAH_HOME", t.TempDir())
+	t.Setenv("GAH_HOME", retryHome(t))
 	logger := slog.New(slog.DiscardHandler)
 	bus := event.New(logger)
 	c := ctx.New(logger, bus)

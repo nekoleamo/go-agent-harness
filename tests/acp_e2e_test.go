@@ -57,7 +57,7 @@ func (a *acpAdapter) Complete(_ context.Context, req *sdk.LLMRequest, onChunk fu
 // buildACPEnv 装配 e2e 环境(工作区 = ws;不含 acp-server 自身)。
 func buildACPEnv(t *testing.T, ws string) sdk.Ctx {
 	t.Helper()
-	t.Setenv("GAH_HOME", t.TempDir())
+	t.Setenv("GAH_HOME", retryHome(t))
 	logger := slog.New(slog.DiscardHandler)
 	bus := event.New(logger)
 	c := ctx.New(logger, bus)

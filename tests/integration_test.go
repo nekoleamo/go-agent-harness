@@ -242,7 +242,7 @@ func TestSandboxReadOnlyBlocksShell(t *testing.T) {
 // 叶子插件逐个卸载后宿主存活、回合可继续;卸载后调用已卸工具给结构化可操作提示;
 // LLM 适配器全卸后回合显式失败且提示明确(不静默)。
 func TestPluginUnloadMatrix(t *testing.T) {
-	t.Setenv("GAH_HOME", t.TempDir()) // host-bridge 默认目录隔离
+	t.Setenv("GAH_HOME", retryHome(t)) // host-bridge 默认目录隔离
 	logger := slog.New(slog.DiscardHandler)
 	bus := event.New(logger)
 	c := ctx.New(logger, bus)

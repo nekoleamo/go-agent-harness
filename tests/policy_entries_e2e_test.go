@@ -30,7 +30,7 @@ import (
 // buildScriptEnv 与 buildTestEnv 同款装配,但注入自定义 mock 脚本(工具调用参数可控)。
 func buildScriptEnv(t *testing.T, script []any) sdk.Ctx {
 	t.Helper()
-	t.Setenv("GAH_HOME", t.TempDir())
+	t.Setenv("GAH_HOME", retryHome(t))
 	logger := slog.New(slog.DiscardHandler)
 	c := ctx.New(logger, event.New(logger))
 	reg := plugin.New()

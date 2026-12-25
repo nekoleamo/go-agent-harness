@@ -698,6 +698,12 @@
     "verify_head": "1dd3bc2",
     "verify_why": "backfillOnce 在 Do 内 Add，Close 直接 Wait，片段未见两者序列化"
   },
+  "plugins/host/host-session-log/memofeed.go|新增 closing/closed 早退分支无用例": {
+    "file": "plugins/host/host-session-log/memofeed.go",
+    "first_seen": "2026-12-25 22:03",
+    "rule": "新增 closing/closed 早退分支无用例",
+    "sev": "low"
+  },
   "plugins/host/host-session-log/memofeed_test.go|用例没有真正覆盖它声称的卸载链（插件那个 memofeed 从未开库）": {
     "closed_at": "2026-12-25 12:54",
     "evidence": "verify:用例改为经插件实例 Append，并断言 feed.enabled 与 dis() 后关闭，覆盖卸载链",
@@ -1076,6 +1082,12 @@
     "status": "fixed",
     "verified_by": "human"
   },
+  "scripts/release.sh|跨平台 mtime 取值靠 exit-code 兜底，GNU 上死代码导致新鲜度": {
+    "file": "scripts/release.sh",
+    "first_seen": "2026-12-25 22:03",
+    "rule": "跨平台 mtime 取值靠 exit-code 兜底，GNU 上死代码导致新鲜度门恒真放行",
+    "sev": "medium"
+  },
   "scripts/size-check.sh|抬门与本批实际体积增长不同批，门先松 5 MiB": {
     "file": "scripts/size-check.sh",
     "first_seen": "2026-12-11 14:10",
@@ -1143,6 +1155,12 @@
     "verify_head": "a7af5b2",
     "verify_why": "行80-83 对 checked==0 调用 t.Fatal，零命中即红"
   },
+  "tests/integration_test.go|兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点": {
+    "file": "tests/integration_test.go",
+    "first_seen": "2026-12-25 22:03",
+    "rule": "兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点",
+    "sev": "low"
+  },
   "tests/integration_test.go|注释声称显式叠加 host-schedule，实际未装配，卸载断言变空操作": {
     "closed_at": "2026-12-25 12:44",
     "evidence": "verify:第265-266行已显式启用host-schedule/tool-schedule,非空操作",
@@ -1157,6 +1175,18 @@
     "verify_head": "a7af5b2",
     "verify_why": "第265-266行已显式启用host-schedule/tool-schedule,非空操作"
   },
+  "tests/memory_autoextract_e2e_test.go|兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点": {
+    "file": "tests/memory_autoextract_e2e_test.go",
+    "first_seen": "2026-12-25 22:03",
+    "rule": "兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点",
+    "sev": "low"
+  },
+  "tests/memory_autorecall_e2e_test.go|兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点": {
+    "file": "tests/memory_autorecall_e2e_test.go",
+    "first_seen": "2026-12-25 22:03",
+    "rule": "兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点",
+    "sev": "low"
+  },
   "tests/notice_e2e_test.go|重复布局字面量，绕开本批新增的唯一锚点": {
     "closed_at": "2026-12-25 14:35",
     "evidence": "human:d409321：目录改经 sdk.ScheduleDir() 并断言布局",
@@ -1167,6 +1197,18 @@
     "sev": "low",
     "status": "fixed",
     "verified_by": "human"
+  },
+  "tests/role_tier_stack_test.go|兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点": {
+    "file": "tests/role_tier_stack_test.go",
+    "first_seen": "2026-12-25 22:03",
+    "rule": "兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点",
+    "sev": "low"
+  },
+  "tests/session_prefs_e2e_test.go|兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点": {
+    "file": "tests/session_prefs_e2e_test.go",
+    "first_seen": "2026-12-25 22:03",
+    "rule": "兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点",
+    "sev": "low"
   },
   "tests/session_prefs_e2e_test.go|同类修复未在同文件的兄弟用例落地,Windows 清理噪声仍可判红": {
     "closed_at": "2026-12-25 15:35",
@@ -1183,6 +1225,24 @@
     "verify_count": 1,
     "verify_head": "1dd3bc2",
     "verify_why": "片段未展示兄弟用例已做的清理修复，无法确认 Windows 噪声已处理"
+  },
+  "tests/summary_upgrade_e2e_test.go|兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点": {
+    "file": "tests/summary_upgrade_e2e_test.go",
+    "first_seen": "2026-12-25 22:03",
+    "rule": "兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点",
+    "sev": "low"
+  },
+  "tests/tool_schema_budget_test.go|兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点": {
+    "file": "tests/tool_schema_budget_test.go",
+    "first_seen": "2026-12-25 22:03",
+    "rule": "兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点",
+    "sev": "low"
+  },
+  "tests/tool_tier_e2e_test.go|兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点": {
+    "file": "tests/tool_tier_e2e_test.go",
+    "first_seen": "2026-12-25 22:03",
+    "rule": "兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点",
+    "sev": "low"
   },
   "tests/tool_tier_e2e_test.go|成本验收在拿不到 ListAll 时静默跳过（本该 t.Fatal）": {
     "closed_at": "2026-12-25 12:54",
@@ -1206,6 +1266,12 @@
     "sev": "low",
     "weak_streak": 1,
     "weak_streak_at": "2026-12-13 21:18"
+  },
+  "tests/worktree_isolation_e2e_test.go|兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点": {
+    "file": "tests/worktree_isolation_e2e_test.go",
+    "first_seen": "2026-12-25 22:03",
+    "rule": "兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点",
+    "sev": "low"
   },
   "web-src/src/App.vue|任何错误都设 planReady=false,且探测只有一次,失败即永久退场": {
     "closed_at": "2026-12-25 12:44",

@@ -31,7 +31,7 @@ import (
 // reconcileEnv 装最小的表格环境:host-tools + host-docview + tool-workflow。
 func reconcileEnv(t *testing.T) (sdk.Ctx, sdk.ToolRegistry) {
 	t.Helper()
-	t.Setenv("GAH_HOME", t.TempDir())
+	t.Setenv("GAH_HOME", retryHome(t))
 	logger := slog.New(slog.DiscardHandler)
 	c := ctx.New(logger, event.New(logger))
 	if _, err := (&hosttools.Plugin{}).Start(c, &sdk.Manifest{}); err != nil {

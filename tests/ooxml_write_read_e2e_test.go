@@ -18,7 +18,7 @@ import (
 )
 
 func TestOOXMLWriteThenExtract(t *testing.T) {
-	t.Setenv("GAH_HOME", t.TempDir())
+	t.Setenv("GAH_HOME", retryHome(t))
 	dir := t.TempDir()
 	path := filepath.Join(dir, "对账.xlsx")
 

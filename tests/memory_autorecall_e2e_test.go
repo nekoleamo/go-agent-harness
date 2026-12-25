@@ -81,7 +81,7 @@ func (a *captureAdapter) last() []sdk.LLMMessage {
 // host-memory 的稳定块预算压到最小(380 字节)⇒ 记忆装不进系统提示,只能靠自动调取。
 func buildAutoRecallEnv(t *testing.T) (sdk.Ctx, *captureAdapter) {
 	t.Helper()
-	t.Setenv("GAH_HOME", t.TempDir())
+	t.Setenv("GAH_HOME", retryHome(t))
 	logger := slog.New(slog.DiscardHandler)
 	c := ctx.New(logger, event.New(logger))
 	reg := plugin.New()

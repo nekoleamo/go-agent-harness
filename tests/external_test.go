@@ -206,7 +206,7 @@ func TestExternalMCPBridge(t *testing.T) {
 	if err := runGoBuild(t, bin, "./mcpserver"); err != nil {
 		t.Fatalf("编译 mcpserver: %v", err)
 	}
-	t.Setenv("GAH_HOME", t.TempDir()) // 隔离真实数据根:tool-mcp 会读 $GAH_HOME/config/mcp.yaml
+	t.Setenv("GAH_HOME", retryHome(t)) // 隔离真实数据根:tool-mcp 会读 $GAH_HOME/config/mcp.yaml
 	t.Setenv("GAH_MCP_COMMAND", bin)
 	c, _ := buildExternalEnv(t, extDir)
 
@@ -243,7 +243,7 @@ func TestExternalMCPBridgeMulti(t *testing.T) {
 	if err := runGoBuild(t, bin, "./mcpserver"); err != nil {
 		t.Fatalf("编译 mcpserver: %v", err)
 	}
-	t.Setenv("GAH_HOME", t.TempDir()) // 隔离真实数据根(同上)
+	t.Setenv("GAH_HOME", retryHome(t)) // 隔离真实数据根(同上)
 	t.Setenv("GAH_MCP_COMMANDS", "alpha="+bin+" -name alpha\nbeta="+bin+" -name beta")
 	c, _ := buildExternalEnv(t, extDir)
 

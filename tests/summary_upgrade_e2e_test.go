@@ -197,7 +197,7 @@ func TestRollingSummaryUpgradeEndToEnd(t *testing.T) {
 // 预算压到 80 字符(与 pty 真机验收同款手法):首轮答复就撑爆,必然折叠。
 func buildSummaryUpgradeEnv(t *testing.T) sdk.Ctx {
 	t.Helper()
-	t.Setenv("GAH_HOME", t.TempDir())
+	t.Setenv("GAH_HOME", retryHome(t))
 	logger := slog.New(slog.DiscardHandler)
 	c := ctx.New(logger, event.New(logger))
 	reg := plugin.New()

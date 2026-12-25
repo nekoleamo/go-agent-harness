@@ -50,7 +50,7 @@ func (c *tierConfirm) count() int {
 // 这套组合下"未启用角色"= full-access(联动放大),于是角色档一收紧就看得出来。
 func buildRoleTierEnv(t *testing.T) (sdk.Ctx, *tierConfirm) {
 	t.Helper()
-	t.Setenv("GAH_HOME", t.TempDir())
+	t.Setenv("GAH_HOME", retryHome(t))
 	logger := slog.New(slog.DiscardHandler)
 	c := ctx.New(logger, event.New(logger))
 	reg := plugin.New()

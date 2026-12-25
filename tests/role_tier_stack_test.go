@@ -55,7 +55,7 @@ func loadBundleData(t *testing.T, id string) map[string]any {
 // buildStackEnv 用**样板里的分档表**装配一份带全套工具的宿主。
 func buildStackEnv(t *testing.T) sdk.Ctx {
 	t.Helper()
-	t.Setenv("GAH_HOME", t.TempDir())
+	t.Setenv("GAH_HOME", retryHome(t))
 	logger := slog.New(slog.DiscardHandler)
 	c := ctx.New(logger, event.New(logger))
 	reg := plugin.New()

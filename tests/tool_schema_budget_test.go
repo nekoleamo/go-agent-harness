@@ -76,7 +76,7 @@ var budgetToolPlugins = []string{
 // buildBudgetEnv 装配一份带全部自带工具的宿主(只用于量体积;不发模型请求)。
 func buildBudgetEnv(t *testing.T) sdk.Ctx {
 	t.Helper()
-	t.Setenv("GAH_HOME", t.TempDir())
+	t.Setenv("GAH_HOME", retryHome(t))
 	logger := slog.New(slog.DiscardHandler)
 	c := ctx.New(logger, event.New(logger))
 	reg := plugin.New()

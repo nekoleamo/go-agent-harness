@@ -326,7 +326,7 @@ func TestNoticeScheduleDisabledOnStartup(t *testing.T) {
 
 // TestNoticeScheduleDisabledSilentWhenEmpty 没有存量计划时不发空提示。
 func TestNoticeScheduleDisabledSilentWhenEmpty(t *testing.T) {
-	t.Setenv("GAH_HOME", t.TempDir())
+	t.Setenv("GAH_HOME", retryHome(t))
 	c, _ := buildNoticeEnv(t, true)
 	if page := noticeSvcOf(t, c).List(0); len(page.Items) != 0 {
 		t.Fatalf("目录为空不该发提示,得 %+v", page.Items)
