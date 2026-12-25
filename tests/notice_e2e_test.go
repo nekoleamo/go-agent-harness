@@ -297,7 +297,7 @@ func TestNoticesEndpointUnavailableWithoutPlugin(t *testing.T) {
 // 存量计划 → 装配时发且只发一条提示(说清「保留未删 + 怎么重开」);没有存量就一条都不发
 // (不发空提示)。停用后没有别的插件知道 schedules 目录还在,这条提示是唯一的出口。
 func TestNoticeScheduleDisabledOnStartup(t *testing.T) {
-	home := t.TempDir()
+	home := retryHome(t)
 	t.Setenv("GAH_HOME", home)
 	// 目录必须经 sdk.ScheduleDir() 取:布局知识只有一处;自己拼 home/schedules,
 	// 将来布局改了这里只会报"得 0 条提示",把人指向提示逻辑而不是目录。

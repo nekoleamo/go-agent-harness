@@ -20,7 +20,7 @@ import (
 // 不启动回合,仅注册命令)。
 func buildGuardCtx(t *testing.T) sdk.Ctx {
 	t.Helper()
-	home := t.TempDir()
+	home := retryHome(t)
 	t.Setenv("GAH_HOME", home)
 	logger := slog.New(slog.DiscardHandler)
 	bus := event.New(logger)

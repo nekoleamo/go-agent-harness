@@ -192,7 +192,7 @@ func TestDomainPackWithoutGoCode(t *testing.T) {
 // （角色自己的私有技能，或共享技能库）。预置内容侧由 internal/embed 的同名契约兜着，
 // 这里对**导入进来的包**再验一次 —— 导入是外部数据的入口，坏 graft 更可能出现在这里。
 func TestDeclaredSkillsMustExist(t *testing.T) {
-	home := t.TempDir()
+	home := retryHome(t)
 	t.Setenv("GAH_HOME", home)
 	// 共享技能库放一个，私有技能由包带一个
 	if err := skills.Shared().Write("shared-skill", "---\nname: shared-skill\ndescription: 共享\n---\n\n正文\n", false); err != nil {

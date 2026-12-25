@@ -60,7 +60,7 @@ func systemText(t *testing.T, sp sdk.SystemPromptService, history []sdk.LLMMessa
 }
 
 func TestMemoryCrossSessionEndToEnd(t *testing.T) {
-	home := t.TempDir()
+	home := retryHome(t)
 	c := buildMemoryEnv(t, home)
 
 	var ms sdk.MemoryService
@@ -149,7 +149,7 @@ func TestMemoryCrossSessionEndToEnd(t *testing.T) {
 // 候选池的端到端:提候选 → **换会话**后仍然只是候选(不进任何会话的上下文)→ 转正后才进。
 // 这条对应口径建议里「候选不注入」那条纪律,以及真机清单里没列但同样要验的负例。
 func TestMemoryCandidateNotInjectedUntilAccepted(t *testing.T) {
-	home := t.TempDir()
+	home := retryHome(t)
 	c := buildMemoryEnv(t, home)
 
 	var ms sdk.MemoryService
@@ -188,7 +188,7 @@ func TestMemoryCandidateNotInjectedUntilAccepted(t *testing.T) {
 // 会话 id 与项目键的关系(记忆的项目级就是挂在项目键上):换工作区 ⇒ 项目级记忆不跟着串。
 // 这条对应真机清单里的「记忆跨会话/跨工作区」,不需要真机就能判。
 func TestMemoryProjectScopedByWorkspace(t *testing.T) {
-	home := t.TempDir()
+	home := retryHome(t)
 	c := buildMemoryEnv(t, home)
 
 	var ms sdk.MemoryService
@@ -247,7 +247,7 @@ func TestMemoryProjectScopedByWorkspace(t *testing.T) {
 // ① 没有项目级条目时**不单独渲染**范围行(它属于「本项目记忆」小节);
 // ② --clear 之后条目还在、范围行消失(证明消失的原因就是范围被清,不是整块没注入)。
 func TestMemoryScopeVisibleInSystemPrompt(t *testing.T) {
-	home := t.TempDir()
+	home := retryHome(t)
 	c := buildMemoryEnv(t, home)
 
 	var ms sdk.MemoryService

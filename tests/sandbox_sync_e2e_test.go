@@ -106,7 +106,7 @@ func TestSandboxSyncE2EStartFromPrefs(t *testing.T) {
 
 // TestSandboxSyncE2ECommandRoundTrip 命令切换 → 拦截行为变化 → 偏好落盘 → 下次启动读回。
 func TestSandboxSyncE2ECommandRoundTrip(t *testing.T) {
-	home := t.TempDir()
+	home := retryHome(t)
 	t.Setenv("GAH_HOME", home)
 	c := buildSyncEnv(t, true)
 	var cmds sdk.CommandRegistry

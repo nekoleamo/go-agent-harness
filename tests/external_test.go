@@ -278,7 +278,7 @@ func TestExternalMCPBridgeMulti(t *testing.T) {
 // 停用与连接失败的 server 跳过不影响其余;改完配置经 ctx.extplugins.Reload 热生效;
 // 配置全坏 → 插件启动失败显式报错且宿主存活(旧工具已被撤销)。
 func TestExternalMCPConfigFile(t *testing.T) {
-	home := t.TempDir()
+	home := retryHome(t)
 	t.Setenv("GAH_HOME", home)
 	t.Setenv("GAH_MCP_COMMANDS", "")
 	extDir := t.TempDir()

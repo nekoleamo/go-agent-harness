@@ -33,7 +33,7 @@ var presetRoleIDs = []string{
 
 // TestPresetRolesAllRoundTrip 13 个预置角色逐个:释放 → 解析 → 切过去 → 身份槽与技能都对。
 func TestPresetRolesAllRoundTrip(t *testing.T) {
-	home := t.TempDir()
+	home := retryHome(t)
 	t.Setenv("GAH_HOME", home)
 	if _, err := embed.EnsureRoles(home); err != nil {
 		t.Fatal(err)

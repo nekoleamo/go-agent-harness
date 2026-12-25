@@ -213,7 +213,7 @@ func TestNewToolsWriteTargetsAdjudicatedE2E(t *testing.T) {
 // "敢把删除交给模型"的前提(端到端,而不是只看工具返回的 JSON)。
 func TestDeleteGoesToTrashAndRestoresE2E(t *testing.T) {
 	ws := t.TempDir()
-	home := t.TempDir()
+	home := retryHome(t)
 	t.Setenv("GAH_HOME", home)
 	t.Chdir(ws)
 	c := buildNewToolsEnv(t)
