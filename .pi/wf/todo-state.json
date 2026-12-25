@@ -451,18 +451,28 @@
     "verify_why": "改为将 thinking 预算缩至 max_tokens-1024 或禁发，不再无条件抬 max_tokens"
   },
   "plugins/adapter/llm-anthropic-compat/anthropic.go|注释与 Ceiling=4096 不符": {
+    "closed_at": "2026-12-25 13:31",
+    "evidence": "card:review-20261225-030203-c4c8db.json",
     "file": "plugins/adapter/llm-anthropic-compat/anthropic.go",
     "first_seen": "2026-12-25 02:42",
+    "note": "已随 19f2ad8 重写该段注释（不再硬写 2048/4096）",
     "rule": "注释与 Ceiling=4096 不符",
     "sev": "low",
+    "status": "fixed",
+    "verified_by": "card",
     "weak_streak": 1,
     "weak_streak_at": "2026-12-25 03:02"
   },
   "plugins/adapter/llm-anthropic-compat/anthropic.go|缩档等值边界缺测试用例": {
+    "closed_at": "2026-12-25 13:30",
+    "evidence": "human:同 2866205：判据边界已由 TestMaxTokensCoversThinkingBudget 两条新用例钉住",
     "file": "plugins/adapter/llm-anthropic-compat/anthropic.go",
     "first_seen": "2026-12-25 13:29",
+    "note": "同 2866205：判据边界已由 TestMaxTokensCoversThinkingBudget 两条新用例钉住",
     "rule": "缩档等值边界缺测试用例",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "plugins/adapter/llm-anthropic-compat/anthropic.go|适配器完全忽略 req.MaxTokens，共用的「抬预算重试」在 anthro": {
     "closed_at": "2026-12-15 00:33",
@@ -476,10 +486,15 @@
     "verified_by": "human"
   },
   "plugins/adapter/llm-anthropic-compat/anthropic_test.go|缩档等值边界缺测试用例": {
+    "closed_at": "2026-12-25 13:30",
+    "evidence": "human:已修（2866205）：表里补 Medium+2048（budget 1024）/ Medium+2047（不发 thinking）两条边界用例",
     "file": "plugins/adapter/llm-anthropic-compat/anthropic_test.go",
     "first_seen": "2026-12-25 13:29",
+    "note": "已修（2866205）：表里补 Medium+2048（budget 1024）/ Medium+2047（不发 thinking）两条边界用例",
     "rule": "缩档等值边界缺测试用例",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
   },
   "plugins/catalogue/catalogue.go|管理域声明与实现冲突:宿主提供且默认启用的插件仍声明 Manage=\"exter": {
     "closed_at": "2026-12-25 12:54",
@@ -717,10 +732,15 @@
     "verified_by": "human"
   },
   "scripts/release.sh|pipe-early-exit-sigpipe": {
+    "closed_at": "2026-12-25 13:31",
+    "evidence": "card:review-20261225-030203-c4c8db.json",
     "file": "scripts/release.sh",
     "first_seen": "2026-12-25 02:42",
+    "note": "已修：head -1 改 sed -n 1p，避免 pipefail+SIGPIPE",
     "rule": "pipe-early-exit-sigpipe",
-    "sev": "low"
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "card"
   },
   "scripts/release.sh|体积门测的是上一次本地生成的 embed，不是 goreleaser 实际打包的": {
     "file": "scripts/release.sh",

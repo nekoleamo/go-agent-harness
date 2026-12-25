@@ -137,8 +137,10 @@ file_mtime() {
   stat -f %m "$1" 2>/dev/null || stat -c %Y "$1" 2>/dev/null || echo 0
 }
 newest_mtime() {
+  # 批 3（2026-12-25）：不用 `head -1`（pipefail 下 head 提前退出会让上游收到 SIGPIPE，
+  # 整条管道 141 → `|| echo 0` 反而在真值后多打一行 0）；sed 读完全量输出首行。
   find "$1" -type f -print0 2>/dev/null | xargs -0 stat -f %m 2>/dev/null \
-    | sort -rn | head -1 || echo 0
+    | sort -rn | sed -n '1p' || echo 0
 }
 # oldest_mtime <dir>:目录内最旧文件的 mtime(秒);空目录回 0。
 # 外部插件产物跨四个平台目录取**最旧**那份 —— 只有全部重生成过才算新鲜。
@@ -237,14 +239,19 @@ preflight() {
   # 产物陈旧时,本地体积门(size-check.sh 直接 go build)与 tests/external_test.go(读 embed 里的
   # 这份)量到的都是**上一版插件**。判据 = 产物最旧 mtime vs tool-kit 实际链接的源码里最新 mtime;
   # 源码集用 go list -deps 现取,省掉一张会漂移的手写目录表。
-  local ext_bin_mtime ext_src_mtime m p
+  local ext_bin_mtime ext_src_mtime m p ext_src_list
   ext_bin_mtime="$(oldest_mtime internal/embed/extplugins)"
   ext_src_mtime=0
+  # 批 3（2026-12-25）：go list 失败/产不出源码集时不能静默放行（旧版 ext_src_mtime 恒 0
+  # → `[ ext_bin_mtime -ge 0 ]` 恒真，陈旧产物照样过门）；先收进变量、空则 die。
+  ext_src_list="$(go list -deps ./extplugins/tool-kit 2>/dev/null \
+    | sed -n 's#^github.com/nekoleamo/go-agent-harness/##p')" || true
+  [ -n "$ext_src_list" ] || die "无法确定 tool-kit 源码集（go list -deps ./extplugins/tool-kit 失败或为空），无法校验 extplugins 新鲜度"
   while IFS= read -r p; do
+    [ -n "$p" ] || continue
     m="$(newest_mtime "$p")"
     [ "${m:-0}" -le "$ext_src_mtime" ] || ext_src_mtime="$m"
-  done < <(go list -deps ./extplugins/tool-kit 2>/dev/null \
-             | sed -n 's#^github.com/nekoleamo/go-agent-harness/##p')
+  done <<< "$ext_src_list"
   say "    extplugins=$ext_bin_mtime  tool-kit 源码最新=$ext_src_mtime"
   [ "$ext_bin_mtime" -gt 0 ] || die "缺 internal/embed/extplugins/<平台>/ 产物 —— 先跑:bash scripts/gen-extplugins.sh"
   [ "$ext_bin_mtime" -ge "$ext_src_mtime" ] || die "外部插件产物比 tool-kit 源码旧 ——
@@ -765,7 +772,7 @@ mirror_bytecheck() {
     url="https://gitee.com/${GITEE_REPO}/releases/download/${tag}/${name}"
     tmp="$(mktemp)"
     if ! curl -fsSL --connect-timeout 20 --max-time 900 -o "$tmp" "$url"; then
-      say "    拉取失败:$name(直链取不到 —— 是没传上去,还是网络抖动?可用 curl -sIL "$url" 复核)" >&2
+      say "    拉取失败:${name}(直链取不到 —— 是没传上去,还是网络抖动?可用 curl -sIL '${url}' 复核)" >&2
       rm -f "$tmp"; bad=1; continue
     fi
     a="$(sha256_of "$f")"; b="$(sha256_of "$tmp")"; rm -f "$tmp"
@@ -837,7 +844,7 @@ do_finish() {
 # ───────────────────────────── all ─────────────────────────────
 closeout() {
   step "收尾 · 待同步的文档(**脚本不代劳**,见方案 §4 决策 C)"
-  cat <<EOF
+  /bin/cat <<EOF
   三份按 2026-10-01 决策**不入库**,且内容是判断不是机械替换,所以这里只打印清单:
 
   docs/VERIFY.md    §剩余任务快照:tag=$TAG · CI run 号 · 本轮真机**未做**的项
