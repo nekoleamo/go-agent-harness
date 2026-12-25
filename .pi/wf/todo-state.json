@@ -24,6 +24,20 @@
     "sev": "low",
     "status": "skipped"
   },
+  "(skipped)|code_light:8490dc11a3eb..a7af5b277542a3ebe9f4615ced70294f659fd4c1": {
+    "at": "2026-12-25 03:08",
+    "chars": 689,
+    "file": "（跳过）",
+    "files": [
+      ".gitignore"
+    ],
+    "kind": "code_light",
+    "range": "8490dc11a3eb..a7af5b277542a3ebe9f4615ced70294f659fd4c1",
+    "rule": "code_light：1 文件 / 689 字符",
+    "run": "20261225-030802-b832c0",
+    "sev": "low",
+    "status": "skipped"
+  },
   ".gitignore|gitignore_omission": {
     "file": ".gitignore",
     "first_seen": "2026-12-07 13:38",
@@ -258,10 +272,20 @@
     "sev": "low"
   },
   "internal/embed/seed/roles/office-admin/recipes/minutes.star|输出字段与自身声明/同角色 SKILL.md 不符": {
+    "closed_at": "2026-12-25 12:53",
+    "evidence": "human:已修（653ecf6）：minutes.star 现在产出 议题/结论/依据/行动项 四键且带守卫缺省；复核 verify 因行号/片段误判 still",
     "file": "internal/embed/seed/roles/office-admin/recipes/minutes.star",
     "first_seen": "2026-12-12 20:32",
+    "note": "已修（653ecf6）：minutes.star 现在产出 议题/结论/依据/行动项 四键且带守卫缺省；复核 verify 因行号/片段误判 still",
     "rule": "输出字段与自身声明/同角色 SKILL.md 不符",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "fixed",
+    "still_streak": 1,
+    "verified_by": "human",
+    "verify_at": "2026-12-25 12:44",
+    "verify_count": 1,
+    "verify_head": "a7af5b2",
+    "verify_why": "片段缺SKILL.md/声明,无法确认字段是否不符"
   },
   "internal/embed/seed/roles/office-admin/recipes/minutes.star|配方在真实执行器下必然报错(顶层 for 未被选项放行)": {
     "closed_at": "2026-12-14 07:26",
@@ -278,10 +302,18 @@
     "verify_why": "切块循环移入split_topics()，顶层无for"
   },
   "internal/embed/seed/roles/office-admin/recipes/minutes.star|首段未剔除，把标题行凭空造成为一个议题": {
+    "closed_at": "2026-12-25 12:44",
+    "evidence": "verify:第25行split('议题:')[1:]已剔除首个抬头段",
     "file": "internal/embed/seed/roles/office-admin/recipes/minutes.star",
     "first_seen": "2026-12-12 20:32",
     "rule": "首段未剔除，把标题行凭空造成为一个议题",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "deepseek-v4.1-flash",
+    "verify_at": "2026-12-25 12:44",
+    "verify_count": 1,
+    "verify_head": "a7af5b2",
+    "verify_why": "第25行split('议题:')[1:]已剔除首个抬头段"
   },
   "internal/embed/seed/roles/office-admin/skills/meeting-minutes/SKILL.md|技能文档的示例输入与配方的解析前提不一致": {
     "file": "internal/embed/seed/roles/office-admin/skills/meeting-minutes/SKILL.md",
@@ -332,10 +364,18 @@
     "verified_by": "human"
   },
   "internal/rolepack/rolepack.go|导出不校验自身产物的包上限,自产自不收": {
+    "closed_at": "2026-12-25 12:44",
+    "evidence": "verify:行163-166新增 buf.Len()>MaxPackBytes 自检并报最大成员",
     "file": "internal/rolepack/rolepack.go",
     "first_seen": "2026-12-11 14:10",
     "rule": "导出不校验自身产物的包上限,自产自不收",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "deepseek-v4.1-flash",
+    "verify_at": "2026-12-25 12:44",
+    "verify_count": 1,
+    "verify_head": "a7af5b2",
+    "verify_why": "行163-166新增 buf.Len()>MaxPackBytes 自检并报最大成员"
   },
   "internal/roles/assets.go|写入按 stem 校验、读取按 stem+扩展名校验,长度上限不自洽": {
     "file": "internal/roles/assets.go",
@@ -344,10 +384,18 @@
     "sev": "low"
   },
   "internal/roles/assets.go|清单不过滤非法名,导出被杂物文件整体打死": {
+    "closed_at": "2026-12-25 12:44",
+    "evidence": "verify:ListTemplates/ListRecipes 均以 ValidateAssetName 过滤非法名",
     "file": "internal/roles/assets.go",
     "first_seen": "2026-12-11 14:10",
     "rule": "清单不过滤非法名,导出被杂物文件整体打死",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "deepseek-v4.1-flash",
+    "verify_at": "2026-12-25 12:44",
+    "verify_count": 1,
+    "verify_head": "a7af5b2",
+    "verify_why": "ListTemplates/ListRecipes 均以 ValidateAssetName 过滤非法名"
   },
   "internal/roles/assets.go|过滤大小写不敏感、去后缀大小写敏感 → 名字错位": {
     "file": "internal/roles/assets.go",
@@ -391,7 +439,13 @@
     "file": "plugins/adapter/llm-anthropic-compat/anthropic.go",
     "first_seen": "2026-12-25 02:42",
     "rule": "思考档抬 max_tokens 无上限夹取",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "open",
+    "still_streak": 1,
+    "verify_at": "2026-12-25 12:44",
+    "verify_count": 1,
+    "verify_head": "a7af5b2",
+    "verify_why": "抬到 budget+1024 后无上限夹取"
   },
   "plugins/adapter/llm-anthropic-compat/anthropic.go|注释与 Ceiling=4096 不符": {
     "file": "plugins/adapter/llm-anthropic-compat/anthropic.go",
@@ -414,7 +468,13 @@
     "file": "plugins/catalogue/catalogue.go",
     "first_seen": "2026-12-13 21:28",
     "rule": "管理域声明与实现冲突:宿主提供且默认启用的插件仍声明 Manage=\"external\"",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "open",
+    "still_streak": 1,
+    "verify_at": "2026-12-25 12:44",
+    "verify_count": 1,
+    "verify_head": "a7af5b2",
+    "verify_why": "tool-session-search 仍声明 Manage:\"external\""
   },
   "plugins/host/host-llm/llm.go|MaxOutputTokens 的前缀口径与路由侧不一致，可能夹到另一个模型的更": {
     "closed_at": "2026-12-15 00:33",
@@ -477,7 +537,13 @@
     "file": "plugins/host/host-session-log/memofeed_test.go",
     "first_seen": "2026-12-13 21:18",
     "rule": "用例没有真正覆盖它声称的卸载链（插件那个 memofeed 从未开库）",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "open",
+    "still_streak": 1,
+    "verify_at": "2026-12-25 12:44",
+    "verify_count": 1,
+    "verify_head": "a7af5b2",
+    "verify_why": "Start 未传 data.path，插件 memofeed 未开库"
   },
   "plugins/host/host-session-summary/summary.go|诊断后缀对成因做了端点无法支撑的断言，且漏掉截断的非空正文": {
     "closed_at": "2026-12-14 21:20",
@@ -508,16 +574,32 @@
     "sev": "low"
   },
   "plugins/host/host-tool-offload/offload.go|分页工具自己的结果会被同一钩子二次分流（单页上限 = 分流预算）": {
+    "closed_at": "2026-12-25 12:44",
+    "evidence": "verify:第95行豁免取回工具，且 pageSize 取3/4",
     "file": "plugins/host/host-tool-offload/offload.go",
     "first_seen": "2026-12-12 20:32",
     "rule": "分页工具自己的结果会被同一钩子二次分流（单页上限 = 分流预算）",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "deepseek-v4.1-flash",
+    "verify_at": "2026-12-25 12:44",
+    "verify_count": 1,
+    "verify_head": "a7af5b2",
+    "verify_why": "第95行豁免取回工具，且 pageSize 取3/4"
   },
   "plugins/host/host-tool-offload/offload.go|取回工具本身未被分流豁免(自引用截断+缓存增殖)": {
+    "closed_at": "2026-12-25 12:44",
+    "evidence": "verify:第95行已豁免 resultPageToolName",
     "file": "plugins/host/host-tool-offload/offload.go",
     "first_seen": "2026-12-12 20:32",
     "rule": "取回工具本身未被分流豁免(自引用截断+缓存增殖)",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "deepseek-v4.1-flash",
+    "verify_at": "2026-12-25 12:44",
+    "verify_count": 1,
+    "verify_head": "a7af5b2",
+    "verify_why": "第95行已豁免 resultPageToolName"
   },
   "plugins/host/host-tool-offload/offload.go|取回工具注册失败后仍照常写入 page_hint": {
     "file": "plugins/host/host-tool-offload/offload.go",
@@ -526,10 +608,18 @@
     "sev": "low"
   },
   "plugins/host/host-tool-offload/offload.go|落盘失败被静默吞掉（switch 无 default 分支）": {
+    "closed_at": "2026-12-25 12:44",
+    "evidence": "verify:switch 已有 default：MarkUncached 并 Warn",
     "file": "plugins/host/host-tool-offload/offload.go",
     "first_seen": "2026-12-12 20:32",
     "rule": "落盘失败被静默吞掉（switch 无 default 分支）",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "deepseek-v4.1-flash",
+    "verify_at": "2026-12-25 12:44",
+    "verify_count": 1,
+    "verify_head": "a7af5b2",
+    "verify_why": "switch 已有 default：MarkUncached 并 Warn"
   },
   "plugins/host/host-tools/tools.go|按会话路径未应用分档，按需工具 schema 仍每轮下发": {
     "closed_at": "2026-12-14 08:23",
@@ -548,10 +638,18 @@
     "verify_why": "片段止于ListFor读取ctxFilter处，看不到tier/activated判定，无法确认已修"
   },
   "plugins/host/host-tools/tools.go|覆盖优先级与实际执行顺序相反，data.core_tools 被 catalog": {
+    "closed_at": "2026-12-25 12:44",
+    "evidence": "verify:先落 catalogue 再落 config 的 SetCore/SetDeferred，配置优先级生效",
     "file": "plugins/host/host-tools/tools.go",
     "first_seen": "2026-12-11 14:10",
     "rule": "覆盖优先级与实际执行顺序相反，data.core_tools 被 catalogue 抵消",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "deepseek-v4.1-flash",
+    "verify_at": "2026-12-25 12:44",
+    "verify_count": 1,
+    "verify_head": "a7af5b2",
+    "verify_why": "先落 catalogue 再落 config 的 SetCore/SetDeferred，配置优先级生效"
   },
   "plugins/tool/tool-session-search/sessionsearch.go|文档与实现不符:注释仍写「默认停用、由 extplugins/tool-basi": {
     "file": "plugins/tool/tool-session-search/sessionsearch.go",
@@ -560,10 +658,18 @@
     "sev": "low"
   },
   "plugins/tool/tool-workflow/workflow.go|校验闸与执行链口径不一致（只 parse，漏 resolve 期错误）": {
+    "closed_at": "2026-12-25 12:44",
+    "evidence": "verify:CheckScript 改用 SourceProgramOptions，含 resolve 阶段检查",
     "file": "plugins/tool/tool-workflow/workflow.go",
     "first_seen": "2026-12-11 14:10",
     "rule": "校验闸与执行链口径不一致（只 parse，漏 resolve 期错误）",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "deepseek-v4.1-flash",
+    "verify_at": "2026-12-25 12:44",
+    "verify_count": 1,
+    "verify_head": "a7af5b2",
+    "verify_why": "CheckScript 改用 SourceProgramOptions，含 resolve 阶段检查"
   },
   "scripts/release.sh|`find | while` 的循环体末条是 `&&` 列表 ⇒ set -e ": {
     "closed_at": "2026-12-15 00:33",
@@ -702,34 +808,76 @@
     "weak_streak_at": "2026-12-11 14:10"
   },
   "tests/domain_boundary_test.go|文件末尾缺换行，提交前门禁直接红": {
+    "closed_at": "2026-12-25 12:53",
+    "evidence": "human:已修（d409321）：tests/domain_boundary_test.go 末尾已有换行，gofmt -l 全仓为空",
     "file": "tests/domain_boundary_test.go",
     "first_seen": "2026-12-11 14:10",
+    "note": "已修（d409321）：tests/domain_boundary_test.go 末尾已有换行，gofmt -l 全仓为空",
     "rule": "文件末尾缺换行，提交前门禁直接红",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "fixed",
+    "still_streak": 1,
+    "verified_by": "human",
+    "verify_at": "2026-12-25 12:44",
+    "verify_count": 1,
+    "verify_head": "a7af5b2",
+    "verify_why": "片段无法确认末尾换行，末行仅为 }，不足以判定"
   },
   "tests/domain_pack_contract_test.go|反向断言调用测试自带的同名重实现，契约侧不存在": {
+    "closed_at": "2026-12-25 12:44",
+    "evidence": "verify:行227-231 直接调 rolepack.Import 断言失败并点名 ghost-skill",
     "file": "tests/domain_pack_contract_test.go",
     "first_seen": "2026-12-11 14:10",
     "rule": "反向断言调用测试自带的同名重实现，契约侧不存在",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "deepseek-v4.1-flash",
+    "verify_at": "2026-12-25 12:44",
+    "verify_count": 1,
+    "verify_head": "a7af5b2",
+    "verify_why": "行227-231 直接调 rolepack.Import 断言失败并点名 ghost-skill"
   },
   "tests/domain_pack_contract_test.go|闸门吞错 + 零命中不失败，契约可静默空转": {
+    "closed_at": "2026-12-25 12:44",
+    "evidence": "verify:非 ErrNotExist 错误直接 Fatal，checked==0 时 Fatal 失败",
     "file": "tests/domain_pack_contract_test.go",
     "first_seen": "2026-12-11 14:10",
     "rule": "闸门吞错 + 零命中不失败，契约可静默空转",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "deepseek-v4.1-flash",
+    "verify_at": "2026-12-25 12:44",
+    "verify_count": 1,
+    "verify_head": "a7af5b2",
+    "verify_why": "非 ErrNotExist 错误直接 Fatal，checked==0 时 Fatal 失败"
   },
   "tests/domain_pack_contract_test.go|零命中仍算通过的契约闸": {
+    "closed_at": "2026-12-25 12:44",
+    "evidence": "verify:行80-83 对 checked==0 调用 t.Fatal，零命中即红",
     "file": "tests/domain_pack_contract_test.go",
     "first_seen": "2026-12-11 14:10",
     "rule": "零命中仍算通过的契约闸",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "deepseek-v4.1-flash",
+    "verify_at": "2026-12-25 12:44",
+    "verify_count": 1,
+    "verify_head": "a7af5b2",
+    "verify_why": "行80-83 对 checked==0 调用 t.Fatal，零命中即红"
   },
   "tests/integration_test.go|注释声称显式叠加 host-schedule，实际未装配，卸载断言变空操作": {
+    "closed_at": "2026-12-25 12:44",
+    "evidence": "verify:第265-266行已显式启用host-schedule/tool-schedule,非空操作",
     "file": "tests/integration_test.go",
     "first_seen": "2026-12-11 14:10",
     "rule": "注释声称显式叠加 host-schedule，实际未装配，卸载断言变空操作",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "deepseek-v4.1-flash",
+    "verify_at": "2026-12-25 12:44",
+    "verify_count": 1,
+    "verify_head": "a7af5b2",
+    "verify_why": "第265-266行已显式启用host-schedule/tool-schedule,非空操作"
   },
   "tests/notice_e2e_test.go|重复布局字面量，绕开本批新增的唯一锚点": {
     "file": "tests/notice_e2e_test.go",
@@ -747,7 +895,13 @@
     "file": "tests/tool_tier_e2e_test.go",
     "first_seen": "2026-12-13 21:18",
     "rule": "成本验收在拿不到 ListAll 时静默跳过（本该 t.Fatal）",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "open",
+    "still_streak": 1,
+    "verify_at": "2026-12-25 12:44",
+    "verify_count": 1,
+    "verify_head": "a7af5b2",
+    "verify_why": "取不到 ListAll 仍 t.Skip 而非 Fatal"
   },
   "tests/tool_tier_e2e_test.go|文档与实现口径不一致：头部仍写「较 P0 基线降 ≥50%」，实现已是 ≤60%": {
     "file": "tests/tool_tier_e2e_test.go",
@@ -756,16 +910,32 @@
     "sev": "low"
   },
   "web-src/src/App.vue|任何错误都设 planReady=false,且探测只有一次,失败即永久退场": {
+    "closed_at": "2026-12-25 12:44",
+    "evidence": "verify:仅503置planReady=false,其它错误保留上次状态并重试",
     "file": "web-src/src/App.vue",
     "first_seen": "2026-12-11 14:10",
     "rule": "任何错误都设 planReady=false,且探测只有一次,失败即永久退场",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "deepseek-v4.1-flash",
+    "verify_at": "2026-12-25 12:44",
+    "verify_count": 1,
+    "verify_head": "a7af5b2",
+    "verify_why": "仅503置planReady=false,其它错误保留上次状态并重试"
   },
   "web-src/src/App.vue|布局仍按默认 BOARD_CARDS(含 plan)持久化,与按 boardId": {
+    "closed_at": "2026-12-25 12:44",
+    "evidence": "verify:watch(boardIds, immediate:true)会立即normalize并按boardIds落盘",
     "file": "web-src/src/App.vue",
     "first_seen": "2026-12-11 14:10",
     "rule": "布局仍按默认 BOARD_CARDS(含 plan)持久化,与按 boardIds 过滤后的卡片集不一致",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "deepseek-v4.1-flash",
+    "verify_at": "2026-12-25 12:44",
+    "verify_count": 1,
+    "verify_head": "a7af5b2",
+    "verify_why": "watch(boardIds, immediate:true)会立即normalize并按boardIds落盘"
   },
   "web-src/src/App.vue|看板「已隐藏 N/M」的分母换成了 boardIds 长度,但布局仍按 BOAR": {
     "file": "web-src/src/App.vue",
@@ -774,21 +944,47 @@
     "sev": "low"
   },
   "web-src/src/components/SettingsPanel.vue|focus='schedule' 的定位跑在异步 loadSchedules 之": {
+    "closed_at": "2026-12-25 12:53",
+    "evidence": "human:已修（9d428ee）：SettingsPanel watch 里 props.focus 时 Promise.allSettled([loadSchedules]).then(nextTick jumpTo)",
     "file": "web-src/src/components/SettingsPanel.vue",
     "first_seen": "2026-12-11 14:10",
+    "note": "已修（9d428ee）：SettingsPanel watch 里 props.focus 时 Promise.allSettled([loadSchedules]).then(nextTick jumpTo)",
     "rule": "focus='schedule' 的定位跑在异步 loadSchedules 之前,段不存在被静默跳过",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "fixed",
+    "still_streak": 1,
+    "verified_by": "human",
+    "verify_at": "2026-12-25 12:44",
+    "verify_count": 1,
+    "verify_head": "a7af5b2",
+    "verify_why": "片段未含第3282行focus定位代码,无法判断"
   },
   "web-src/src/components/SettingsPanel.vue|非 503 错误只记 schedErr,schedReady 保持 false ": {
+    "closed_at": "2026-12-25 12:44",
+    "evidence": "verify:第2695行非503错误置schedReady=true并显示schedErr",
     "file": "web-src/src/components/SettingsPanel.vue",
     "first_seen": "2026-12-11 14:10",
     "rule": "非 503 错误只记 schedErr,schedReady 保持 false → 错误提示随段一起隐藏",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "deepseek-v4.1-flash",
+    "verify_at": "2026-12-25 12:44",
+    "verify_count": 1,
+    "verify_head": "a7af5b2",
+    "verify_why": "第2695行非503错误置schedReady=true并显示schedErr"
   },
   "web-src/src/components/SettingsPanel.vue|默认值改 false 后,非 503 的首次加载错误被整段隐藏(错误文案在 v-": {
+    "closed_at": "2026-12-25 12:44",
+    "evidence": "verify:非503时第2695-2696行置schedReady=true并填schedErr",
     "file": "web-src/src/components/SettingsPanel.vue",
     "first_seen": "2026-12-11 14:10",
     "rule": "默认值改 false 后,非 503 的首次加载错误被整段隐藏(错误文案在 v-if 内)",
-    "sev": "medium"
+    "sev": "medium",
+    "status": "fixed",
+    "verified_by": "deepseek-v4.1-flash",
+    "verify_at": "2026-12-25 12:44",
+    "verify_count": 1,
+    "verify_head": "a7af5b2",
+    "verify_why": "非503时第2695-2696行置schedReady=true并填schedErr"
   }
 }
