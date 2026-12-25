@@ -138,8 +138,8 @@ func TestMemofeedBackfill(t *testing.T) {
 }
 
 // TestPluginStartAndDispose 插件生命周期:Start(无 data.path = 内存)→ 落盘打开库 →
-// Disposer 把写入器与库一起关掉。卸载链那 4 行以前在单测里从未执行过(覆盖率盲区),
-// 而它正是「关库」的唯一入口 —— Windows 上 TempDir 清理失败的根因就在这条链上。
+// Disposer 把写入器与库一起关掉。批 3（2026-12-25）：改为用 lg.Acquire 得到的实例 Append，
+// 走插件自己那个 memofeed（之前另建实例 → 插件 mf 从未开库，dis 里的 mf.Close 是空转）。
 func TestPluginStartAndDispose(t *testing.T) {
 	t.Setenv("GAH_HOME", t.TempDir())
 	logger := slog.New(slog.DiscardHandler)
@@ -152,30 +152,46 @@ func TestPluginStartAndDispose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(dis) // 中途 Fatal 时也把句柄关掉（dis 幂等）
 	var lg sdk.SessionLogs
 	if err := c.Inject("ctx.sessionLogs", &lg); err != nil {
 		t.Fatal(err)
 	}
-	// 从注册表取实例(需要落盘路径):Release 归零后落盘并从表里移除
-	memPath := filepath.Join(sdk.Home(), "sessions", "mem.jsonl")
-	if _, err := lg.Acquire(memPath, "mem"); err != nil {
+	reg, ok := lg.(*Logs)
+	if !ok {
+		t.Fatalf("ctx.sessionLogs 应为 *Logs，得 %T", lg)
+	}
+	path := filepath.Join(sdk.Home(), "sessions", "proj-x.jsonl")
+	l, err := lg.Acquire(path, "proj-x")
+	if err != nil {
 		t.Fatal(err)
 	}
-	lg.Release(memPath)
-	lg.Release(memPath) // 幂等(未持有 = no-op)
-	// 落盘实例:Append 会喂给记忆库(第一次打开库,第二次走 open 的早退分支)
-	l := newLog(filepath.Join(sdk.Home(), "sessions", "proj-x.jsonl"))
-	l.feed = newMemofeed(func(string) {})
-	defer l.feed.Close()
-	defer l.Close() // jsonl 句柄也要关(Windows 上 TempDir 清理会红)
 	if err := l.Append(sdk.SessionEvent{Kind: sdk.EventUserMessage, Payload: sdk.UserMessage{Content: "生命周期用例"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := l.Append(sdk.SessionEvent{Kind: sdk.EventUserMessage, Payload: sdk.UserMessage{Content: "第二轮"}}); err != nil {
 		t.Fatal(err)
 	}
-	dis() // 关键:卸载链把 memofeed/写入器/库都关掉(以前没有用例走到这里)
+	if !reg.feed.enabled() {
+		t.Fatal("Acquire 实例的 Append 应经插件 memofeed 开库（否则卸载链测试仍为空转）")
+	}
+	if _, err := os.Stat(memostore.Path()); err != nil {
+		t.Fatalf("Append 后记忆库文件应存在: %v", err)
+	}
+	lg.Release(path)
+	lg.Release(path) // 幂等(未持有 = no-op)
+	if a := lg.Active(); len(a) != 0 {
+		t.Fatalf("Release 后不应残留实例: %v", a)
+	}
+	dis() // 关键:卸载链把 memofeed/写入器/库都关掉
 	dis() // 幂等:重复卸载不 panic、不重复关
+	if reg.feed.enabled() {
+		t.Fatal("dis() 后插件 memofeed 应已关闭（卸载链没关库）")
+	}
+	reg.feed.feed(path, []byte(`{"kind":"session/user_message"}`))
+	if reg.feed.enabled() {
+		t.Fatal("dis() 后再 feed 不该重新开库")
+	}
 }
 
 // TestMemofeedFeedEdges feed 的两种早退:空参数、已关闭。

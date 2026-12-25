@@ -302,11 +302,17 @@ func (a *Adapter) Complete(ctx context.Context, req *sdk.LLMRequest, onChunk fun
 	case sdk.ThinkingHigh:
 		wire.Thinking = &wireThinking{Type: "enabled", BudgetTokens: 16384}
 	}
-	// **Anthropic 要求 max_tokens > thinking.budget_tokens**,否则端点直接 400。请求级预算
-	// 开始生效后这条才真正会被碰(调用方的小预算不再被忽略,共享件抬档也只抬到 2048),
-	// 所以给正文留一块空间:不够就把 max_tokens 抬到 budget + 1024。
+	// **Anthropic 要求 max_tokens > thinking.budget_tokens**,否则端点直接 400。
+	// 批 3（2026-12-25）：有界化 —— 不无条件抬高 max_tokens（可能超过用户/适配器配置的
+	// 输出预算，在低上限的 anthropic-compat 端点每回合直接 400）：优先把思考预算缩到
+	// max_tokens-1024（保证 max_tokens > budget）；预算小到连最小思考档（1024）都放不下时，
+	// 本次请求不发 thinking（宁可无思考，也不把请求打成 400）。
 	if wire.Thinking != nil && wire.MaxTokens <= wire.Thinking.BudgetTokens {
-		wire.MaxTokens = wire.Thinking.BudgetTokens + 1024
+		if b := wire.MaxTokens - 1024; b >= 1024 {
+			wire.Thinking.BudgetTokens = b
+		} else {
+			wire.Thinking = nil
+		}
 	}
 	var system strings.Builder
 	for _, msg := range req.Messages {

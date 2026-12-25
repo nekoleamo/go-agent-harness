@@ -26,7 +26,9 @@ func TestThinkingBudgetMapping(t *testing.T) {
 		w.Write([]byte("event: message_start\ndata: {\"type\":\"message_start\"}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"))
 	}))
 	defer ts.Close()
-	a := &Adapter{client: ts.Client(), baseURL: ts.URL, apiKey: "sk", model: "claude-model", maxTokens: 4096}
+	// maxTokens 给 32768：本用例只钉思考等级→budget 映射；budget 缩小/上限夹取见
+	// TestMaxTokensCoversThinkingBudget（maxTokens 默认 4096 时 High 会被缩到 3072）。
+	a := &Adapter{client: ts.Client(), baseURL: ts.URL, apiKey: "sk", model: "claude-model", maxTokens: 32768}
 	// High → budget 16384
 	if _, err := a.Complete(context.Background(), &sdk.LLMRequest{Thinking: sdk.ThinkingHigh}, nil); err != nil {
 		t.Fatal(err)

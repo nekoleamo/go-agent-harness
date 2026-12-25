@@ -240,20 +240,23 @@ func TestRequestMaxTokensOverridesAdapter(t *testing.T) {
 }
 
 // max_tokens 与 thinking.budget_tokens 的关系:Anthropic 要求 max_tokens > budget_tokens,
-// 否则端点直接 400。请求级预算开始生效后,小预算 + 思考档会常命中这条(2026-12-14)。
+// 否则端点直接 400。批 3（2026-12-25）：有界化 —— 优先缩 budget 到 max_tokens-1024，
+// 不再无条件抬高 max_tokens（会超出端点输出上限）；max_tokens 小到放不下最小思考档时
+// 本次不发 thinking。
 func TestMaxTokensCoversThinkingBudget(t *testing.T) {
 	mt := func(v int) *int { return &v }
 	cases := []struct {
-		name     string
-		thinking sdk.ThinkingLevel
-		reqTok   *int
-		want     int
+		name       string
+		thinking   sdk.ThinkingLevel
+		reqTok     *int
+		want       int
+		wantBudget int // 0 = 不应发 thinking
 	}{
-		{"High + 小预算抬到 budget+1024", sdk.ThinkingHigh, mt(400), 16384 + 1024},
-		{"Medium + 预算等于 budget 也要抬", sdk.ThinkingMedium, mt(4096), 4096 + 1024},
-		{"Low + 预算已够不动", sdk.ThinkingLow, mt(4096), 4096},
-		{"Off + 小预算原样(不该被思考档干扰)", sdk.ThinkingOff, mt(400), 400},
-		{"未指定预算用适配器默认 4096(不够则抬)", sdk.ThinkingHigh, nil, 16384 + 1024},
+		{"High + 小预算 400 放不下思考 → 不发 thinking", sdk.ThinkingHigh, mt(400), 400, 0},
+		{"Medium + 预算等于 budget → 缩 budget 到 max-1024", sdk.ThinkingMedium, mt(4096), 4096, 3072},
+		{"Low + 预算已够不动 budget", sdk.ThinkingLow, mt(4096), 4096, 1024},
+		{"Off + 小预算原样(不该被思考档干扰)", sdk.ThinkingOff, mt(400), 400, 0},
+		{"未指定预算用适配器默认 4096(High → 缩 budget 3072)", sdk.ThinkingHigh, nil, 4096, 3072},
 	}
 	for _, c := range cases {
 		_, a, body := sseServer(t,
@@ -273,7 +276,16 @@ func TestMaxTokensCoversThinkingBudget(t *testing.T) {
 		if wire.MaxTokens != c.want {
 			t.Fatalf("%s: max_tokens = %d, want %d", c.name, wire.MaxTokens, c.want)
 		}
-		if wire.Thinking != nil && wire.MaxTokens <= wire.Thinking.BudgetTokens {
+		if c.wantBudget == 0 {
+			if wire.Thinking != nil {
+				t.Fatalf("%s: 不应发 thinking: %+v", c.name, wire.Thinking)
+			}
+			continue
+		}
+		if wire.Thinking == nil || wire.Thinking.BudgetTokens != c.wantBudget {
+			t.Fatalf("%s: thinking budget = %+v, want %d", c.name, wire.Thinking, c.wantBudget)
+		}
+		if wire.MaxTokens <= wire.Thinking.BudgetTokens {
 			t.Fatalf("%s: max_tokens 必须大于 budget_tokens", c.name)
 		}
 	}

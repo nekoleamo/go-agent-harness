@@ -170,12 +170,13 @@ func TestToolSchemaHalved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// ListAll 不在 sdk.ToolRegistry 接口上(那是管理面能力),按具体实现断言取。
-	full, ok := tools.(interface{ ListAll() []sdk.ToolDefinition })
+	// ListAll 不在 sdk.ToolRegistry 接口上(那是管理面能力),与 ①② 同口径用 sdk.ToolCatalogue:
+	// 缺失依赖/接口改名要显式失败,不能 t.Skip 把成本门静默变绿（批 3 2026-12-25）。
+	cat, ok := tools.(sdk.ToolCatalogue)
 	if !ok {
-		t.Skip("工具注册表不提供 ListAll,跳过比例判据")
+		t.Fatal("ctx.tools 应实现 sdk.ToolCatalogue")
 	}
-	all, err := json.Marshal(full.ListAll())
+	all, err := json.Marshal(cat.ListAll())
 	if err != nil {
 		t.Fatal(err)
 	}

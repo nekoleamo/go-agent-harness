@@ -174,7 +174,9 @@ var All = map[string]Def{
 		// S-P2-5:跨会话检索(session_search)。只读会话账本,不建索引、不写盘。
 		// **2026-12-13 起默认由宿主提供**(样板 enabled: true):外部 tool-kit 提供它要多链一份
 		// 内嵌记忆引擎(压缩后 ~1.8 MiB),而宿主侧本就是同一实现、同一个库。
-		Requires: []string{"ctx.tools"}}, Bundle: "base", Manage: "external"},
+		// 批 3（2026-12-25）：不再声明 Manage="external" —— 声明 external 时面板卸载后
+		// 回落到声明值变只读、再也启不回来；宿主提供/默认启用走默认 manage（可启停）。
+		Requires: []string{"ctx.tools"}}, Bundle: "base"},
 	"mcp-bridge": {Factory: func() sdk.Plugin { return &mcpbridge.Plugin{} }, Manifest: &sdk.Manifest{
 		ID: "mcp-bridge", Type: "host", APIVersion: ">=1.0,<2.0",
 		Requires: []string{"ctx.tools"}}, Bundle: "base", Manage: "external"},
