@@ -254,6 +254,8 @@ func TestMaxTokensCoversThinkingBudget(t *testing.T) {
 	}{
 		{"High + 小预算 400 放不下思考 → 不发 thinking", sdk.ThinkingHigh, mt(400), 400, 0},
 		{"Medium + 预算等于 budget → 缩 budget 到 max-1024", sdk.ThinkingMedium, mt(4096), 4096, 3072},
+		{"Medium + 2048 等值边界 → 保留 thinking budget 1024", sdk.ThinkingMedium, mt(2048), 2048, 1024},
+		{"Medium + 2047 低一 → 放不下不发 thinking", sdk.ThinkingMedium, mt(2047), 2047, 0},
 		{"Low + 预算已够不动 budget", sdk.ThinkingLow, mt(4096), 4096, 1024},
 		{"Off + 小预算原样(不该被思考档干扰)", sdk.ThinkingOff, mt(400), 400, 0},
 		{"未指定预算用适配器默认 4096(High → 缩 budget 3072)", sdk.ThinkingHigh, nil, 4096, 3072},

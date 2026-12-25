@@ -454,6 +454,14 @@
     "file": "plugins/adapter/llm-anthropic-compat/anthropic.go",
     "first_seen": "2026-12-25 02:42",
     "rule": "注释与 Ceiling=4096 不符",
+    "sev": "low",
+    "weak_streak": 1,
+    "weak_streak_at": "2026-12-25 03:02"
+  },
+  "plugins/adapter/llm-anthropic-compat/anthropic.go|缩档等值边界缺测试用例": {
+    "file": "plugins/adapter/llm-anthropic-compat/anthropic.go",
+    "first_seen": "2026-12-25 13:29",
+    "rule": "缩档等值边界缺测试用例",
     "sev": "low"
   },
   "plugins/adapter/llm-anthropic-compat/anthropic.go|适配器完全忽略 req.MaxTokens，共用的「抬预算重试」在 anthro": {
@@ -466,6 +474,12 @@
     "sev": "medium",
     "status": "fixed",
     "verified_by": "human"
+  },
+  "plugins/adapter/llm-anthropic-compat/anthropic_test.go|缩档等值边界缺测试用例": {
+    "file": "plugins/adapter/llm-anthropic-compat/anthropic_test.go",
+    "first_seen": "2026-12-25 13:29",
+    "rule": "缩档等值边界缺测试用例",
+    "sev": "low"
   },
   "plugins/catalogue/catalogue.go|管理域声明与实现冲突:宿主提供且默认启用的插件仍声明 Manage=\"exter": {
     "closed_at": "2026-12-25 12:54",
@@ -919,7 +933,9 @@
     "file": "tests/tool_tier_e2e_test.go",
     "first_seen": "2026-12-13 21:18",
     "rule": "文档与实现口径不一致：头部仍写「较 P0 基线降 ≥50%」，实现已是 ≤60% 全量",
-    "sev": "low"
+    "sev": "low",
+    "weak_streak": 1,
+    "weak_streak_at": "2026-12-13 21:18"
   },
   "web-src/src/App.vue|任何错误都设 planReady=false,且探测只有一次,失败即永久退场": {
     "closed_at": "2026-12-25 12:44",
