@@ -41,8 +41,9 @@ type Tool struct{}
 // NewTool 外部化工厂(extplugins/tool-basic 注册用)。
 func NewTool() sdk.Tool { return &Tool{} }
 
-// Plugin 实现 tool-session-search(双轨:装配进宿主时经 ctx.tools 注册;默认配置里
-// 内嵌实现停用,由 host-bridge 加载 extplugins/tool-basic,与 tool-files/tool-todo 同模式)。
+// Plugin 实现 tool-session-search(装配进宿主时经 ctx.tools 注册)。
+// 2026-12-13 起 session_search 回宿主默认提供(bundle 条目 enabled: true)，
+// 外部 tool-kit 不再重复链内嵌记忆引擎 —— 见 catalogue 注释；两者同一实现、同一个库。
 type Plugin struct{}
 
 func (p *Plugin) Name() string { return "tool-session-search" }

@@ -56,10 +56,14 @@ func (e *ParseError) BudgetText() string {
 	switch {
 	case e.PendingRaise > 0:
 		return fmt.Sprintf("最后一次按 %d token 请求;本可自动抬到 %d,但重试次数已用完(调大重试次数或该功能的输出上限)", e.Budget, e.PendingRaise)
+	case e.Cap > 0 && e.Cap <= e.Budget:
+		// 抬档恰好抬到端点上限时也要报出 Cap（之前 RaisedFrom 分支在前，漏报端点上限）。
+		if e.RaisedFrom > 0 {
+			return fmt.Sprintf("最后一次按 %d token 请求(已从 %d 自动抬档,且已到该端点自报的单次输出上限)", e.Budget, e.RaisedFrom)
+		}
+		return fmt.Sprintf("最后一次按 %d token 请求(已到该端点自报的单次输出上限)", e.Budget)
 	case e.RaisedFrom > 0:
 		return fmt.Sprintf("最后一次按 %d token 请求(已从 %d 自动抬档)", e.Budget, e.RaisedFrom)
-	case e.Cap > 0 && e.Cap <= e.Budget:
-		return fmt.Sprintf("最后一次按 %d token 请求(已到该端点自报的单次输出上限)", e.Budget)
 	}
 	return fmt.Sprintf("最后一次按 %d token 请求", e.Budget)
 }

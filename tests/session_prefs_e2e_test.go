@@ -217,7 +217,7 @@ func TestSessionPrefsEndToEnd(t *testing.T) {
 // TestSessionSandboxTierEndToEnd 会话 A 设只读 ⇒ 它的写被拒;会话 B 不受影响。
 func TestSessionSandboxTierEndToEnd(t *testing.T) {
 	ws := t.TempDir()
-	t.Setenv("GAH_HOME", t.TempDir())
+	t.Setenv("GAH_HOME", retryHome(t)) // 同上：Windows 上偶发 mnemo.db 句柄未释放
 	c, _ := prefsEnv(t, ws)
 
 	var sb sdk.Sandbox
@@ -269,7 +269,7 @@ func TestSessionSandboxTierEndToEnd(t *testing.T) {
 
 func TestSessionSandboxTierThroughRealPipeline(t *testing.T) {
 	ws := t.TempDir()
-	t.Setenv("GAH_HOME", t.TempDir())
+	t.Setenv("GAH_HOME", retryHome(t)) // 同上：Windows 上偶发 mnemo.db 句柄未释放
 	c, _ := prefsEnv(t, ws)
 
 	var cs sdk.CwdSessions

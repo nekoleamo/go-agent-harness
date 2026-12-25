@@ -257,6 +257,7 @@ func TestMaxTokensCoversThinkingBudget(t *testing.T) {
 		{"Medium + 2048 等值边界 → 保留 thinking budget 1024", sdk.ThinkingMedium, mt(2048), 2048, 1024},
 		{"Medium + 2047 低一 → 放不下不发 thinking", sdk.ThinkingMedium, mt(2047), 2047, 0},
 		{"Low + 预算已够不动 budget", sdk.ThinkingLow, mt(4096), 4096, 1024},
+		{"Low + 1024 等值边界 → 放不下不发 thinking", sdk.ThinkingLow, mt(1024), 1024, 0},
 		{"Off + 小预算原样(不该被思考档干扰)", sdk.ThinkingOff, mt(400), 400, 0},
 		{"未指定预算用适配器默认 4096(High → 缩 budget 3072)", sdk.ThinkingHigh, nil, 4096, 3072},
 	}
@@ -290,6 +291,32 @@ func TestMaxTokensCoversThinkingBudget(t *testing.T) {
 		if wire.MaxTokens <= wire.Thinking.BudgetTokens {
 			t.Fatalf("%s: max_tokens 必须大于 budget_tokens", c.name)
 		}
+	}
+}
+
+// TestMaxTokensAdapterDefaultWithThinking 适配器级 maxTokens（非默认 4096）与思考档组合也要正确缩 budget。
+// 表内用例都走 sseServer 固定的 4096，adapter 默认值的 snapshot 分支未被差异化覆盖。
+func TestMaxTokensAdapterDefaultWithThinking(t *testing.T) {
+	_, a, body := sseServer(t,
+		`{"type":"message_start","message":{"usage":{}}}`,
+		`{"type":"message_delta","delta":{"stop_reason":"end_turn"}}`,
+		`{"type":"message_stop"}`,
+	)
+	a.maxTokens = 2048 // 适配器级配置，非默认 4096
+	if _, err := a.Complete(context.Background(), &sdk.LLMRequest{
+		Model: "test-model", Thinking: sdk.ThinkingHigh, ThinkingSet: true,
+		Messages: []sdk.LLMMessage{{Role: sdk.RoleUser, Content: "x"}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var wire wireReq
+	if err := json.Unmarshal(body.Bytes(), &wire); err != nil {
+		t.Fatal(err)
+	}
+	if wire.MaxTokens != 2048 {
+		t.Fatalf("max_tokens = %d, want 2048（适配器级默认）", wire.MaxTokens)
+	}
+	if wire.Thinking == nil || wire.Thinking.BudgetTokens != 1024 {
+		t.Fatalf("High 在 maxTokens=2048 下应缩到 budget 1024，得 %+v", wire.Thinking)
 	}
 }
 

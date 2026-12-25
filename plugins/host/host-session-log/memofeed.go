@@ -151,7 +151,15 @@ func (m *memofeed) backfillOnce(root string) {
 		return
 	}
 	m.backfill.Do(func() {
+		// Add 与 Close 的 Wait 要序列化：在 m.mu 内先看 closing/closed 再 Add，
+		// 避免 Close 先进入 Wait 而这里才 Add（Add-after-Wait 误用会 panic）。
+		m.mu.Lock()
+		if m.closing || m.closed {
+			m.mu.Unlock()
+			return
+		}
 		m.backfillWG.Add(1)
+		m.mu.Unlock()
 		go func() {
 			defer m.backfillWG.Done()
 			if !m.open() {

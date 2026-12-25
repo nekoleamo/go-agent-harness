@@ -137,10 +137,14 @@ file_mtime() {
   stat -f %m "$1" 2>/dev/null || stat -c %Y "$1" 2>/dev/null || echo 0
 }
 newest_mtime() {
-  # 批 3（2026-12-25）：不用 `head -1`（pipefail 下 head 提前退出会让上游收到 SIGPIPE，
-  # 整条管道 141 → `|| echo 0` 反而在真值后多打一行 0）；sed 读完全量输出首行。
-  find "$1" -type f -print0 2>/dev/null | xargs -0 stat -f %m 2>/dev/null \
-    | sort -rn | sed -n '1p' || echo 0
+  # 逐文件用 file_mtime（跨 BSD/GNU，含 stat -c %Y 兜底）：xargs stat -f 在 GNU 上输出乱码/空，
+  # 而空串被 `|| echo 0` 改成 0 → 新鲜度门恒真放行。与 oldest_mtime 同构，无管道无 SIGPIPE。
+  local max="" m f
+  while IFS= read -r -d '' f; do
+    m="$(file_mtime "$f")"
+    [ -n "$max" ] && [ "$m" -le "$max" ] || max="$m"
+  done < <(find "$1" -type f -print0 2>/dev/null)
+  echo "${max:-0}"
 }
 # oldest_mtime <dir>:目录内最旧文件的 mtime(秒);空目录回 0。
 # 外部插件产物跨四个平台目录取**最旧**那份 —— 只有全部重生成过才算新鲜。
@@ -244,9 +248,12 @@ preflight() {
   ext_src_mtime=0
   # 批 3（2026-12-25）：go list 失败/产不出源码集时不能静默放行（旧版 ext_src_mtime 恒 0
   # → `[ ext_bin_mtime -ge 0 ]` 恒真，陈旧产物照样过门）；先收进变量、空则 die。
-  ext_src_list="$(go list -deps ./extplugins/tool-kit 2>/dev/null \
-    | sed -n 's#^github.com/nekoleamo/go-agent-harness/##p')" || true
-  [ -n "$ext_src_list" ] || die "无法确定 tool-kit 源码集（go list -deps ./extplugins/tool-kit 失败或为空），无法校验 extplugins 新鲜度"
+  # 不能 `|| true`：go list 失败时仍会先吐部分包列表，残缺源码集可能漏掉更新的文件 → 放行。
+  if ! ext_src_list="$(go list -deps ./extplugins/tool-kit 2>/dev/null \
+    | sed -n 's#^github.com/nekoleamo/go-agent-harness/##p')"; then
+    die "无法确定 tool-kit 源码集（go list -deps ./extplugins/tool-kit 失败），无法校验 extplugins 新鲜度"
+  fi
+  [ -n "$ext_src_list" ] || die "无法确定 tool-kit 源码集（go list -deps ./extplugins/tool-kit 输出为空），无法校验 extplugins 新鲜度"
   while IFS= read -r p; do
     [ -n "$p" ] || continue
     m="$(newest_mtime "$p")"
@@ -716,9 +723,11 @@ mirror_fetch() {
   local pfs="${GH_PROXY-https://gh-proxy.com/}"
   local -a cands=()
   local p
+  set -f   # 空格分词是有意接口，但不能让 * ? [ 被当前工作树 glob 展开
   for p in $pfs; do
     case "$p" in none|direct|NONE|DIRECT) cands+=("") ;; *) cands+=("$p") ;; esac
   done
+  set +f
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     say "    拉取 $f …"
@@ -844,7 +853,7 @@ do_finish() {
 # ───────────────────────────── all ─────────────────────────────
 closeout() {
   step "收尾 · 待同步的文档(**脚本不代劳**,见方案 §4 决策 C)"
-  /bin/cat <<EOF
+  cat <<EOF
   三份按 2026-10-01 决策**不入库**,且内容是判断不是机械替换,所以这里只打印清单:
 
   docs/VERIFY.md    §剩余任务快照:tag=$TAG · CI run 号 · 本轮真机**未做**的项
