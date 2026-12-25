@@ -1256,6 +1256,17 @@
     "status": "fixed",
     "verified_by": "human"
   },
+  "tests/preset_and_pack_e2e_test.go|GAH_HOME 数据根仍用 t.TempDir()，与同轮 retryHome": {
+    "closed_at": "2026-12-26 00:12",
+    "evidence": "human:已修：homeA/homeB/schedule home 全换 retryHome(t)",
+    "file": "tests/preset_and_pack_e2e_test.go",
+    "first_seen": "2026-12-26 00:11",
+    "note": "已修：homeA/homeB/schedule home 全换 retryHome(t)",
+    "rule": "GAH_HOME 数据根仍用 t.TempDir()，与同轮 retryHome(t) 迁移不一致（类漏点）",
+    "sev": "low",
+    "status": "fixed",
+    "verified_by": "human"
+  },
   "tests/role_tier_stack_test.go|兄弟 e2e 仍用 t.TempDir() 做 GAH_HOME,同类漏点": {
     "closed_at": "2026-12-25 22:06",
     "evidence": "human:已修 a4d0b87：file_mtime 改 GNU 语法在前+BST 兜底并加跨平台用例 / memofeed closing-closed 补用例 / e2e GAH_HOME 统一 retryHome(t)",
