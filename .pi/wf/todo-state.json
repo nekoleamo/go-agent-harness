@@ -436,16 +436,19 @@
     "sev": "low"
   },
   "plugins/adapter/llm-anthropic-compat/anthropic.go|思考档抬 max_tokens 无上限夹取": {
+    "closed_at": "2026-12-25 12:54",
+    "evidence": "verify:改为将 thinking 预算缩至 max_tokens-1024 或禁发，不再无条件抬 max_tokens",
     "file": "plugins/adapter/llm-anthropic-compat/anthropic.go",
     "first_seen": "2026-12-25 02:42",
     "rule": "思考档抬 max_tokens 无上限夹取",
     "sev": "medium",
-    "status": "open",
+    "status": "fixed",
     "still_streak": 1,
-    "verify_at": "2026-12-25 12:44",
-    "verify_count": 1,
-    "verify_head": "a7af5b2",
-    "verify_why": "抬到 budget+1024 后无上限夹取"
+    "verified_by": "deepseek-v4.1-flash",
+    "verify_at": "2026-12-25 12:54",
+    "verify_count": 2,
+    "verify_head": "31066fa",
+    "verify_why": "改为将 thinking 预算缩至 max_tokens-1024 或禁发，不再无条件抬 max_tokens"
   },
   "plugins/adapter/llm-anthropic-compat/anthropic.go|注释与 Ceiling=4096 不符": {
     "file": "plugins/adapter/llm-anthropic-compat/anthropic.go",
@@ -465,16 +468,19 @@
     "verified_by": "human"
   },
   "plugins/catalogue/catalogue.go|管理域声明与实现冲突:宿主提供且默认启用的插件仍声明 Manage=\"exter": {
+    "closed_at": "2026-12-25 12:54",
+    "evidence": "verify:tool-session-search 已不再声明 Manage=\"external\"，注释明确走默认 manage",
     "file": "plugins/catalogue/catalogue.go",
     "first_seen": "2026-12-13 21:28",
     "rule": "管理域声明与实现冲突:宿主提供且默认启用的插件仍声明 Manage=\"external\"",
     "sev": "medium",
-    "status": "open",
+    "status": "fixed",
     "still_streak": 1,
-    "verify_at": "2026-12-25 12:44",
-    "verify_count": 1,
-    "verify_head": "a7af5b2",
-    "verify_why": "tool-session-search 仍声明 Manage:\"external\""
+    "verified_by": "deepseek-v4.1-flash",
+    "verify_at": "2026-12-25 12:54",
+    "verify_count": 2,
+    "verify_head": "31066fa",
+    "verify_why": "tool-session-search 已不再声明 Manage=\"external\"，注释明确走默认 manage"
   },
   "plugins/host/host-llm/llm.go|MaxOutputTokens 的前缀口径与路由侧不一致，可能夹到另一个模型的更": {
     "closed_at": "2026-12-15 00:33",
@@ -534,16 +540,19 @@
     "sev": "low"
   },
   "plugins/host/host-session-log/memofeed_test.go|用例没有真正覆盖它声称的卸载链（插件那个 memofeed 从未开库）": {
+    "closed_at": "2026-12-25 12:54",
+    "evidence": "verify:用例改为经插件实例 Append，并断言 feed.enabled 与 dis() 后关闭，覆盖卸载链",
     "file": "plugins/host/host-session-log/memofeed_test.go",
     "first_seen": "2026-12-13 21:18",
     "rule": "用例没有真正覆盖它声称的卸载链（插件那个 memofeed 从未开库）",
     "sev": "medium",
-    "status": "open",
+    "status": "fixed",
     "still_streak": 1,
-    "verify_at": "2026-12-25 12:44",
-    "verify_count": 1,
-    "verify_head": "a7af5b2",
-    "verify_why": "Start 未传 data.path，插件 memofeed 未开库"
+    "verified_by": "deepseek-v4.1-flash",
+    "verify_at": "2026-12-25 12:54",
+    "verify_count": 2,
+    "verify_head": "31066fa",
+    "verify_why": "用例改为经插件实例 Append，并断言 feed.enabled 与 dis() 后关闭，覆盖卸载链"
   },
   "plugins/host/host-session-summary/summary.go|诊断后缀对成因做了端点无法支撑的断言，且漏掉截断的非空正文": {
     "closed_at": "2026-12-14 21:20",
@@ -892,16 +901,19 @@
     "sev": "low"
   },
   "tests/tool_tier_e2e_test.go|成本验收在拿不到 ListAll 时静默跳过（本该 t.Fatal）": {
+    "closed_at": "2026-12-25 12:54",
+    "evidence": "verify:拿不到 sdk.ToolCatalogue 时已改为 t.Fatal，不再静默跳过",
     "file": "tests/tool_tier_e2e_test.go",
     "first_seen": "2026-12-13 21:18",
     "rule": "成本验收在拿不到 ListAll 时静默跳过（本该 t.Fatal）",
     "sev": "medium",
-    "status": "open",
+    "status": "fixed",
     "still_streak": 1,
-    "verify_at": "2026-12-25 12:44",
-    "verify_count": 1,
-    "verify_head": "a7af5b2",
-    "verify_why": "取不到 ListAll 仍 t.Skip 而非 Fatal"
+    "verified_by": "deepseek-v4.1-flash",
+    "verify_at": "2026-12-25 12:54",
+    "verify_count": 2,
+    "verify_head": "31066fa",
+    "verify_why": "拿不到 sdk.ToolCatalogue 时已改为 t.Fatal，不再静默跳过"
   },
   "tests/tool_tier_e2e_test.go|文档与实现口径不一致：头部仍写「较 P0 基线降 ≥50%」，实现已是 ≤60%": {
     "file": "tests/tool_tier_e2e_test.go",
